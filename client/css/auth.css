@@ -1,0 +1,169 @@
+#auth-screen.active {
+  background-color: var(--bg-dark);
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  overflow: hidden;
+  position: relative;
+}
+
+/* Ліва частина з ілюстрацією, притиснута до лівого краю */
+.auth-left {
+  position: absolute;
+  left: 0;
+  top: 0;
+  min-width: 611px;
+  height: 100vh;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.auth-illustration {
+  min-width: 611px;
+  height: 100%;
+  object-fit: cover;
+  object-position: left center;
+  display: block;
+}
+
+/* Права частина для позиціонування картки поверх фото або з відступом */
+.auth-right {
+  position: relative;
+  z-index: 2;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-right: 90px;
+  padding-left: 20px;
+}
+
+/* Біла картка форми входу / реєстрації */
+.auth-card {
+  width: 560px;
+  min-height: 620px;
+  background-color: var(--bg-card);
+  border-radius: 36px;
+  padding: 54px 64px;
+  box-shadow: var(--shadow-modal);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.auth-card h2 {
+  font-family: var(--font-display);
+  font-size: 32px;
+  color: var(--accent-purple);
+  text-align: center;
+  letter-spacing: 0.5px;
+  margin-bottom: 12px;
+}
+
+.input-group {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  margin: auto 0;
+}
+
+.auth-card input,
+.auth-card select {
+  width: 100%;
+  height: 54px;
+  padding: 0 22px;
+  border-radius: 16px;
+  border: 1px solid #e5e7eb;
+  background-color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 13px;
+  color: var(--text-main);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
+  transition: all 0.2s ease;
+}
+
+.auth-card input::placeholder {
+  color: #b0b5bd;
+  font-family: var(--font-display);
+  font-size: 12px;
+  letter-spacing: 0.5px;
+}
+
+.auth-card input:focus,
+.auth-card select:focus {
+  border-color: var(--accent-purple);
+  box-shadow: 0 4px 14px rgba(74, 44, 122, 0.2);
+}
+
+/* Кнопка УВІЙТИ / ЗАРЕЄСТРУВАТИСЬ */
+.btn-auth-submit {
+  width: 220px;
+  height: 64px;
+  margin-top: 24px;
+  background-color: var(--bg-dark);
+  color: #ffffff;
+  border: none;
+  border-radius: 18px;
+  font-family: var(--font-display);
+  font-size: 20px;
+  letter-spacing: 1px;
+  cursor: pointer;
+  box-shadow: 0 8px 18px rgba(5, 22, 61, 0.35);
+  transition: transform 0.15s ease, background-color 0.2s ease;
+}
+
+.btn-auth-submit:hover {
+  background-color: var(--bg-dark-hover);
+  transform: translateY(-2px);
+}
+
+/* Посилання знизу картки */
+.switch-auth {
+  margin-top: 16px;
+  font-family: var(--font-display);
+  font-size: 13px;
+  color: var(--accent-purple);
+  text-align: center;
+}
+
+.switch-auth a {
+  color: var(--accent-purple);
+  text-decoration: none;
+  margin-left: 4px;
+}
+
+.switch-auth a:hover {
+  text-decoration: underline;
+}
+
+/* Спеціальні налаштування для картки реєстрації (Рис. 4.2) */
+.register-card {
+  padding: 40px 56px;
+}
+
+.reg-group {
+  gap: 18px;
+}
+
+.input-row {
+  display: flex;
+  gap: 20px;
+  width: 100%;
+}
+
+.input-row input,
+.input-row select {
+  flex: 1;
+}
+
+/* Широка кнопка для довгого напису ЗАРЕЄСТРУВАТИСЬ */
+.btn-register-wide {
+  width: 340px;
+  height: 58px;
+  font-size: 18px;
+  margin-top: 20px;
+}

@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TaxiService Support System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Days+One&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/variables.css">
+  <link rel="stylesheet" href="./css/main.css">
+  <link rel="stylesheet" href="./css/auth.css">
+  <link rel="stylesheet" href="./css/dashboard.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    .chat-recipient-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 8px;
+      font-size: 12px;
+    }
+    .chat-target-btn {
+      padding: 4px 10px;
+      border-radius: 12px;
+      border: 1px solid #4a3b7a;
+      background: #fff;
+      color: #2b214d;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .chat-target-btn.active {
+      background: #2b214d;
+      color: #fff;
+    }
+    .chat-quick-templates {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .quick-msg-btn {
+      padding: 4px 8px;
+      border-radius: 8px;
+      border: 1px solid #d4cde8;
+      background: #f6f4fb;
+      color: #2b214d;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .quick-msg-btn:hover {
+      background: #ebe6f7;
+    }
+    #order-details-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 14px;
+    }
+    #order-details-actions button {
+      padding: 9px 14px;
+      font-size: 12px;
+      line-height: 1.2;
+      white-space: nowrap;
+      min-height: 36px;
+    }
+    .order-tags-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 8px 0 10px;
+    }
+    .order-tag-btn {
+      padding: 5px 10px;
+      border-radius: 14px;
+      border: 1px solid #4a3b7a;
+      background: #fff;
+      color: #2b214d;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .order-tag-btn.active {
+      background: #2b214d;
+      color: #fff;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Екран автентифікації (Рис. 4.1 - 4.2) -->
+  <div id="auth-screen" class="screen active">
+    <div class="auth-left">
+      <img src="./assets/images/logo_signin.png" alt="TaxiService" class="auth-illustration">
+    </div>
+
+    <div class="auth-right">
+      <!-- Форма входу -->
+      <form id="login-form" class="auth-card">
+        <h2>ВХІД У СИСТЕМУ</h2>
+        <div class="input-group">
+          <input type="email" id="login-email" placeholder="ЛОГІН / EMAIL" required>
+          <input type="password" id="login-password" placeholder="ПАРОЛЬ" required>
+        </div>
+        <button type="submit" class="btn-auth-submit">УВІЙТИ</button>
+        <p class="switch-auth">Немає акаунту? <a href="#" id="show-register">Зареєструватися</a></p>
+      </form>
+
+      <!-- Форма реєстрації -->
+      <form id="register-form" class="auth-card register-card hidden">
+        <h2>РЕЄСТРАЦІЯ</h2>
+        <div class="input-group reg-group">
+          <div class="input-row">
+            <input type="text" id="reg-surname" placeholder="ПРІЗВИЩЕ" required>
+            <input type="text" id="reg-name" placeholder="ІМ'Я" required>
+          </div>
+          <div class="input-row">
+            <input type="tel" id="reg-phone" placeholder="НОМЕР ТЕЛЕФОНУ">
+            <select id="reg-role" required>
+              <option value="" disabled selected>РОЛЬ</option>
+              <option value="dispatcher">Диспетчер</option>
+              <option value="admin">Адміністратор</option>
+            </select>
+          </div>
+          <input type="text" id="reg-login" placeholder="ЛОГІН">
+          <input type="email" id="reg-email" placeholder="EMAIL" required>
+          <input type="password" id="reg-password" placeholder="ПАРОЛЬ" required>
+          <input type="password" id="reg-confirm-password" placeholder="Підтвердження пароля" required>
+        </div>
+        <button type="submit" class="btn-auth-submit btn-register-wide">ЗАРЕЄСТРУВАТИСЬ</button>
+        <p class="switch-auth">Вже є акаунт? <a href="#" id="show-login">Увійти</a></p>
+      </form>
+    </div>
+  </div>
+
+  <!-- Головний інтерфейс диспетчера -->
+  <div id="main-screen" class="screen">
+    <!-- Вузька ліва панель навігації -->
+    <aside class="sidebar" id="sidebar">
+      <div class="nav-items">
+        <button class="nav-btn active" data-tab="map-tab">
+          <img src="./assets/icons/map.png" alt="Карта" class="nav-icon">
+          <span>КАРТА</span>
+        </button>
+        <button class="nav-btn" data-tab="orders-tab">
+          <img src="./assets/icons/orders.png" alt="Заявки" class="nav-icon">
+          <span>ЗАЯВКИ</span>
+        </button>
+        <button class="nav-btn" data-tab="drivers-tab">
+          <img src="./assets/icons/drivers.png" alt="Водії" class="nav-icon">
+          <span>ВОДІЇ</span>
+        </button>
+        <button class="nav-btn" data-tab="reports-tab">
+          <img src="./assets/icons/reports.png" alt="Звіти" class="nav-icon">
+          <span>ЗВІТИ</span>
+        </button>
+      </div>
+
+      <div class="sidebar-bottom">
+        <button id="toggle-sidebar-btn" class="btn-collapse" title="Згорнути меню">
+          <img src="./assets/icons/collapse.png" alt="<<">
+        </button>
+      </div>
+    </aside>
+
+    <!-- Основна робоча область -->
+    <main class="workspace">
+      <!-- Верхня панель з пошуком, кнопкою замовлення та іконкою акаунта -->
+      <header class="topbar">
+        <div class="search-bar address-autocomplete-wrapper" style="position: relative;">
+          <img src="./assets/icons/search.png" alt="Пошук" class="search-icon">
+          <input type="text" id="address-search-input" placeholder="ПОШУК АДРЕСИ" autocomplete="off">
+          <div id="map-search-suggestions" class="suggestions-dropdown hidden"></div>
+        </div>
+
+        <div class="topbar-right">
+          <button id="open-new-order-btn" class="btn-primary">+ НОВЕ ЗАМОВЛЕННЯ</button>
+
+          <div class="profile-menu-wrapper">
+            <button type="button" id="profile-btn" class="profile-btn" title="Акаунт">
+              <img src="./assets/icons/profile.png" alt="Акаунт" class="profile-icon">
+            </button>
+            <div id="profile-dropdown" class="profile-dropdown hidden">
+              <div class="profile-card-header">
+                <div id="profile-full-name" class="profile-name">Диспетчер</div>
+                <div id="profile-role" class="profile-role">Диспетчер</div>
+              </div>
+              <div class="profile-info-list">
+                <div class="profile-info-row">
+                  <span>Місто:</span>
+                  <strong id="profile-city">Київ</strong>
+                </div>
+                <div class="profile-info-row">
+                  <span>Контакт:</span>
+                  <strong id="profile-email">—</strong>
+                </div>
+              </div>
+              <button type="button" id="logout-btn" class="dropdown-logout-btn">ВИЙТИ</button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Вкладка 1: Карта та нижні капсульні картки замовлень -->
+      <section id="map-tab" class="tab-content active">
+        <div id="map-container" class="map-box"></div>
+        <div id="active-orders-bar" class="bottom-cards"></div>
+      </section>
+
+      <!-- Вкладка 2: Заявки (за макетом Рис. 4.9) -->
+      <section id="orders-tab" class="tab-content">
+        <div class="orders-filters-bar">
+          <button class="filter-btn active" data-status="all">ВСІ</button>
+          <button class="filter-btn" data-status="active">ВИКОНУЮТЬСЯ</button>
+          <button class="filter-btn" data-status="completed">ЗАВЕРШЕНІ</button>
+          <button class="filter-btn" data-status="cancelled">СКАСОВАНІ</button>
+        </div>
+        <div id="orders-list" class="orders-capsule-list"></div>
+      </section>
+
+      <!-- Вкладка 3: Водії (за макетом Рис. 4.7) -->
+      <section id="drivers-tab" class="tab-content">
+        <div id="drivers-toolbar" class="drivers-toolbar">
+          <div class="drivers-filter-group">
+            <button type="button" class="driver-status-btn active" data-shift-filter="all">Усі</button>
+            <button type="button" class="driver-status-btn" data-shift-filter="on_shift">На зміні</button>
+            <button type="button" class="driver-status-btn" data-shift-filter="available">Вільний</button>
+            <button type="button" class="driver-status-btn" data-shift-filter="busy">Виконує</button>
+            <button type="button" class="driver-status-btn" data-shift-filter="off_today">Сьогодні не працює</button>
+          </div>
+
+          <div class="drivers-extra-filters">
+            <select id="driver-class-filter">
+              <option value="all">Усі класи</option>
+              <option value="economy">Економ</option>
+              <option value="standard">Стандарт</option>
+              <option value="comfort">Комфорт</option>
+              <option value="business">Бізнес</option>
+            </select>
+
+            <select id="driver-tag-filter">
+              <option value="all">Усі теги</option>
+              <option value="Автокрісло">Автокрісло</option>
+              <option value="Тварини">Тварини</option>
+              <option value="Великий багаж">Великий багаж</option>
+              <option value="Некурящий салон">Некурящий салон</option>
+            </select>
+
+            <select id="driver-sort-select">
+              <option value="default">Сортування: за замовчуванням</option>
+              <option value="rating_desc">Рейтинг: від вищого</option>
+              <option value="name_asc">ПІБ: А → Я</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="drivers-grid" class="drivers-figma-grid"></div>
+      </section>
+
+      <!-- Вкладка 4: Звіти -->
+      <section id="reports-tab" class="tab-content">
+        <div class="reports-top-bar">
+          <div class="reports-filters">
+            <button type="button" class="report-filter-btn active" data-report-type="all">ВСІ</button>
+            <button type="button" class="report-filter-btn" data-report-type="financial">ФІНАНСОВІ</button>
+            <button type="button" class="report-filter-btn" data-report-type="operational">ОПЕРАЦІЙНІ</button>
+            <button type="button" class="report-filter-btn" data-report-type="driver">ПО ВОДІЯХ</button>
+            <button type="button" class="report-filter-btn" data-report-type="dispatcher">ПО ДИСПЕТЧЕРУ</button>
+          </div>
+        </div>
+
+        <div id="reports-grid" class="reports-figma-grid"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Модальне вікно: Нове замовлення (за прототипом Рис. 4.4) -->
+  <div id="new-order-modal" class="modal hidden">
+    <div class="modal-card order-modal-card">
+      <button type="button" class="modal-close-x close-modal" title="Закрити">✕</button>
+      <h3>НОВЕ ЗАМОВЛЕННЯ</h3>
+
+      <form id="new-order-form">
+        <div class="route-field-row address-autocomplete-wrapper">
+          <span class="route-dot dot-green"></span>
+          <input type="text" id="order-pickup" placeholder="ЗВІДКИ?" autocomplete="off" required>
+          <div id="pickup-suggestions" class="suggestions-dropdown hidden"></div>
+        </div>
+
+        <div class="route-field-row address-autocomplete-wrapper">
+          <span class="route-dot dot-red"></span>
+          <input type="text" id="order-dropoff" placeholder="КУДИ?" autocomplete="off" required>
+          <div id="dropoff-suggestions" class="suggestions-dropdown hidden"></div>
+        </div>
+
+        <div class="tariff-buttons-group">
+          <label class="tariff-pill">
+            <input type="radio" name="tariff" value="economy">
+            <span>ЕКОНОМ</span>
+          </label>
+          <label class="tariff-pill">
+            <input type="radio" name="tariff" value="standard" checked>
+            <span>СТАНДАРТ</span>
+          </label>
+          <label class="tariff-pill">
+            <input type="radio" name="tariff" value="business">
+            <span>БІЗНЕС</span>
+          </label>
+        </div>
+
+        <div class="order-extra-row">
+          <input type="tel" id="order-client-phone" placeholder="НОМЕР КЛІЄНТА (+380...)" required>
+          <input type="text" id="order-comment" placeholder="КОМЕНТАР ВОДІЮ">
+        </div>
+
+        <div class="order-tags-group" id="order-tags-container">
+          <button type="button" class="order-tag-btn" data-tag="Автокрісло">Автокрісло</button>
+          <button type="button" class="order-tag-btn" data-tag="Тварини">Тварини</button>
+          <button type="button" class="order-tag-btn" data-tag="Великий багаж">Великий багаж</button>
+          <button type="button" class="order-tag-btn" data-tag="Кондиціонер">Кондиціонер</button>
+          <button type="button" class="order-tag-btn" data-tag="Некурящий салон">Некурящий салон</button>
+        </div>
+
+        <input type="hidden" id="order-distance" value="5.0">
+        <div id="order-formula-meta" class="order-formula-meta">
+          Відстань: 5.0 км • Активних заявок: 0
+        </div>
+
+        <div class="order-price-row">
+          <span class="price-label">ВАРТІСТЬ:</span>
+          <span id="order-price-preview" class="price-box">135 ГРН</span>
+        </div>
+
+        <button type="submit" class="btn-find-driver">ЗНАЙТИ ВОДІЯ</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Модальне вікно: Підтвердження призначення водія (Рис. 4.5) -->
+  <div id="driver-match-modal" class="modal hidden">
+    <div class="modal-card driver-match-card">
+      <button type="button" class="modal-close-x close-modal" title="Закрити">✕</button>
+      <h3>ВОДІЙ ЗНАЙДЕНИЙ</h3>
+
+      <div id="matched-driver-body" class="matched-driver-body"></div>
+
+      <div class="driver-modal-buttons">
+        <button type="button" id="confirm-driver-btn" class="btn-driver-save">ПІДТВЕРДИТИ</button>
+        <button type="button" id="reject-driver-btn" class="btn-driver-cancel">ВІДХИЛИТИ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальне вікно: Новий водій -->
+  <div id="add-driver-modal" class="modal hidden">
+    <div class="modal-card driver-form-modal-card">
+      <button type="button" class="modal-close-x close-modal" title="Закрити">✕</button>
+      <h3>НОВИЙ ВОДІЙ</h3>
+
+      <form id="add-driver-form" class="driver-profile-form">
+        <div class="driver-photo-upload-row">
+          <img
+            id="add-driver-photo-preview"
+            src="./assets/icons/driver-default.png"
+            alt="Фото водія"
+            class="driver-form-avatar"
+          />
+          <label class="driver-file-btn" for="add-driver-photo-file">
+            ОБРАТИ ФОТО
+            <input type="file" id="add-driver-photo-file" accept="image/*" hidden>
+          </label>
+          <span id="add-driver-photo-name" class="driver-file-name">Системне фото</span>
+        </div>
+
+        <input type="text" id="driver-name" placeholder="ПІБ водія" required>
+        <input type="text" id="driver-phone" placeholder="Номер телефону (+380...)" required>
+        <input type="text" id="driver-car" placeholder="Марка та модель автомобіля" required>
+        <input type="text" id="driver-plate" placeholder="Номер автомобіля" required>
+
+        <div class="driver-select-grid">
+          <div class="driver-field-block">
+            <label for="driver-class">Клас / тариф</label>
+            <select id="driver-class">
+              <option value="economy">Економ</option>
+              <option value="standard" selected>Стандарт</option>
+              <option value="comfort">Комфорт</option>
+              <option value="business">Бізнес</option>
+            </select>
+          </div>
+
+          <div class="driver-field-block">
+            <label for="driver-shift-status">Стан зміни</label>
+            <select id="driver-shift-status">
+              <option value="on_shift">На зміні</option>
+              <option value="available" selected>Вільний</option>
+              <option value="busy">Виконує</option>
+              <option value="off_today">Сьогодні не працює</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="driver-field-block">
+          <label>Теги водія</label>
+          <div class="driver-tags-presets" data-form="add">
+            <button type="button" class="tag-preset-btn" data-form="add" data-tag="Автокрісло">Автокрісло</button>
+            <button type="button" class="tag-preset-btn" data-form="add" data-tag="Тварини">Тварини</button>
+            <button type="button" class="tag-preset-btn" data-form="add" data-tag="Великий багаж">Великий багаж</button>
+            <button type="button" class="tag-preset-btn" data-form="add" data-tag="Некурящий салон">Некурящий салон</button>
+          </div>
+        </div>
+
+        <div class="driver-modal-buttons">
+          <button type="submit" class="btn-driver-save">ЗБЕРЕГТИ</button>
+          <button type="button" class="btn-driver-cancel close-modal">СКАСУВАТИ</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Модальне вікно: Редагування анкети водія -->
+  <div id="edit-driver-modal" class="modal hidden">
+    <div class="modal-card driver-form-modal-card">
+      <button type="button" class="modal-close-x close-modal" title="Закрити">✕</button>
+      <h3>АНКЕТА ВОДІЯ</h3>
+
+      <form id="edit-driver-form" class="driver-profile-form">
+        <input type="hidden" id="edit-driver-id">
+
+        <div class="driver-photo-upload-row">
+          <img
+            id="edit-driver-photo-preview"
+            src="./assets/icons/driver-default.png"
+            alt="Фото водія"
+            class="driver-form-avatar"
+          />
+          <label class="driver-file-btn" for="edit-driver-photo-file">
+            ЗМІНИТИ ФОТО
+            <input type="file" id="edit-driver-photo-file" accept="image/*" hidden>
+          </label>
+          <span id="edit-driver-photo-name" class="driver-file-name">Поточне фото</span>
+        </div>
+
+        <input type="text" id="edit-driver-name" placeholder="ПІБ водія" required>
+        <input type="text" id="edit-driver-phone" placeholder="Номер телефону (+380...)" required>
+        <input type="text" id="edit-driver-car" placeholder="Марка та модель автомобіля" required>
+        <input type="text" id="edit-driver-plate" placeholder="Номер автомобіля" required>
+
+        <div class="driver-select-grid">
+          <div class="driver-field-block">
+            <label for="edit-driver-class">Клас / тариф</label>
+            <select id="edit-driver-class">
+              <option value="economy">Економ</option>
+              <option value="standard">Стандарт</option>
+              <option value="comfort">Комфорт</option>
+              <option value="business">Бізнес</option>
+            </select>
+          </div>
+
+          <div class="driver-field-block">
+            <label for="edit-driver-shift-status">Стан зміни</label>
+            <select id="edit-driver-shift-status">
+              <option value="on_shift">На зміні</option>
+              <option value="available">Вільний</option>
+              <option value="busy">Виконує</option>
+              <option value="off_today">Сьогодні не працює</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="driver-field-block">
+          <label>Теги водія</label>
+          <div class="driver-tags-presets" data-form="edit">
+            <button type="button" class="tag-preset-btn" data-form="edit" data-tag="Автокрісло">Автокрісло</button>
+            <button type="button" class="tag-preset-btn" data-form="edit" data-tag="Тварини">Тварини</button>
+            <button type="button" class="tag-preset-btn" data-form="edit" data-tag="Великий багаж">Великий багаж</button>
+            <button type="button" class="tag-preset-btn" data-form="edit" data-tag="Некурящий салон">Некурящий салон</button>
+          </div>
+        </div>
+
+        <div class="driver-modal-buttons">
+          <button type="submit" class="btn-driver-save">ЗБЕРЕГТИ ЗМІНИ</button>
+          <button type="button" class="btn-driver-cancel close-modal">СКАСУВАТИ</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Модальне вікно: Сповіщення / Результат пошуку -->
+  <div id="alert-modal" class="modal hidden">
+    <div class="modal-card">
+      <h3 id="alert-title">ПОВІДОМЛЕННЯ</h3>
+      <p id="alert-message"></p>
+      <div class="modal-buttons">
+        <button type="button" class="btn-primary close-modal">ПІДТВЕРДИТИ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальне вікно: Деталі замовлення та чат -->
+  <div id="order-details-modal" class="modal hidden">
+    <div class="modal-card order-details-card">
+      <button type="button" class="modal-close-x close-modal" title="Закрити">✕</button>
+      <h3 id="details-order-title">ЗАМОВЛЕННЯ #</h3>
+      <div id="order-details-body" class="order-details-body"></div>
+
+      <div id="order-chat-box" class="order-chat-box">
+        <div class="order-chat-header">Чат із водієм / пасажиром</div>
+
+        <div class="chat-recipient-bar">
+          <span>Кому:</span>
+          <button type="button" class="chat-target-btn active" data-target="Водію">Водію</button>
+          <button type="button" class="chat-target-btn" data-target="Клієнту">Клієнту</button>
+        </div>
+
+        <div class="chat-quick-templates">
+          <button type="button" class="quick-msg-btn" data-template="order_info">Деталі → Водію</button>
+          <button type="button" class="quick-msg-btn" data-template="driver_info">Дані авто → Клієнту</button>
+          <button type="button" class="quick-msg-btn" data-template="arrived">На місці → Клієнту</button>
+          <button type="button" class="quick-msg-btn" data-template="completed">Завершено → Клієнту</button>
+        </div>
+
+        <div id="order-chat-messages" class="order-chat-messages"></div>
+        <div class="order-chat-controls">
+          <input type="text" id="order-chat-input" placeholder="Написати повідомлення...">
+          <button type="button" id="send-order-chat-btn" class="btn-primary">НАДІСЛАТИ</button>
+        </div>
+      </div>
+
+      <div id="order-details-actions" class="modal-buttons"></div>
+    </div>
+  </div>
+
+  <!-- Модальне вікно: Згенерувати звіт -->
+  <div id="generate-report-modal" class="modal hidden">
+    <div class="modal-card generate-report-card">
+      <button type="button" class="modal-close-x close-modal" title="Закрити">✕</button>
+      <h3>ЗГЕНЕРУВАТИ ЗВІТ</h3>
+
+      <form id="generate-report-form">
+        <div class="gen-field-row">
+          <label for="report-type-select" class="gen-field-label">ТИП ЗВІТУ:</label>
+          <select id="report-type-select" class="gen-select-pill">
+            <option value="driver_shift">ЗВІТ РОБОТИ ВОДІЯ ЗА ЗМІНУ</option>
+            <option value="driver_month">ЗВІТ РОБОТИ ВОДІЯ ЗА МІСЯЦЬ</option>
+            <option value="dispatcher_shift">ЗВІТ РОБОТИ ДИСПЕТЧЕРА</option>
+            <option value="financial" selected>ФІНАНСОВИЙ ЗВІТ (PDF)</option>
+            <option value="operational">ОПЕРАЦІЙНИЙ ЖУРНАЛ ПОЇЗДОК (EXCEL)</option>
+            <option value="tariffs_fleet">ЗВІТ ПО ТАРИФАХ ТА АВТОПАРКУ (EXCEL)</option>
+          </select>
+        </div>
+
+        <div id="report-driver-row" class="gen-field-row hidden">
+          <label for="report-driver-select" class="gen-field-label">ВОДІЙ:</label>
+          <select id="report-driver-select" class="gen-select-pill">
+            <option value="all">Усі водії</option>
+          </select>
+        </div>
+
+        <div class="gen-field-row">
+          <span class="gen-field-label">ПЕРІОД:</span>
+          <div class="gen-period-inputs">
+            <input type="date" id="report-single-date" class="gen-date-pill hidden">
+            <input type="date" id="report-start" class="gen-date-pill">
+            <span class="gen-dash">-</span>
+            <input type="date" id="report-end" class="gen-date-pill">
+          </div>
+        </div>
+
+        <div class="gen-modal-buttons">
+          <button type="submit" class="btn-gen-submit">СФОРМУВАТИ</button>
+          <button type="button" class="btn-gen-cancel close-modal">СКАСУВАТИ</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Модальне вікно: Підтвердження видалення водія -->
+  <div id="delete-driver-modal" class="modal hidden">
+    <div class="modal-card delete-driver-card">
+      <button type="button" class="modal-close-x close-modal" title="Закрити">✕</button>
+      <h3>ВИДАЛЕННЯ ВОДІЯ</h3>
+      <p id="delete-driver-message">Ви дійсно хочете видалити цього водія з переліку?</p>
+      <div class="driver-modal-buttons">
+        <button type="button" id="confirm-delete-driver-btn" class="btn-driver-cancel">ВИДАЛИТИ</button>
+        <button type="button" class="btn-driver-save close-modal">СКАСУВАТИ</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
