@@ -296,14 +296,25 @@ export async function openDriverMatchModal(orderResponse, drivers = [], excluded
     const finishingCandidate = order ? findEligibleFinishingDriver(order, drivers) : null;
 
     if (!finishingCandidate) {
+      closeAllModals();
       if (window.taxiMap) {
         clearOrderRouteFromMap(window.taxiMap);
       }
-      if (order?.id && order?.status === 'pending') {
+      if (order?.id) {
         try {
-          await apiRequest(`/orders/${order.id}`, 'PATCH', { status: 'cancelled' });
+          await apiRequest(`/orders/${order.id}/cancel`, 'PATCH');
         } catch {
-          // Ігноруємо помилку оновлення статусу
+          try {
+            await apiRequest(`/orders/${order.id}`, 'PATCH', { status: 'cancelled' });
+          } catch {
+            // Ігноруємо помилку бекенду, зафіксуємо скасування в клієнті
+          }
+        }
+        window.dispatchEvent(
+          new CustomEvent('order:auto-cancelled-no-drivers', { detail: { orderId: Number(order.id) } })
+        );
+        if (typeof onDataChangedCallback === 'function') {
+          await onDataChangedCallback();
         }
       }
       const requiredTags = normalizeDriverTags(order?.tags);
@@ -312,7 +323,7 @@ export async function openDriverMatchModal(orderResponse, drivers = [], excluded
         : '';
       showAlert(
         'ПІДХОДЯЩИХ МАШИН НЕМАЄ',
-        `На жаль, вільних автомобілів${tagsHint} зараз немає. Спробуйте змінити параметри замовлення або повторити пошук пізніше.`
+        `На жаль, вільних автомобілів${tagsHint} зараз немає. Замовлення закрито та скасовано.`
       );
       return;
     }

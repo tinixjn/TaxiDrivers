@@ -1003,10 +1003,17 @@ function isOrderInSelectedPeriod(order) {
   return true;
 }
 
+const ORDER_STATUS_SORT_PRIORITY = {
+  active: 1,
+  completed: 2,
+  pending: 3,
+  cancelled: 4,
+};
+
 function getFilteredOrders() {
   const query = currentSearchQuery.trim().toLowerCase();
 
-  return allOrders.filter((o) => {
+  const filtered = allOrders.filter((o) => {
     const matchesStatus =
       currentOrderFilter === 'all' || o.status === currentOrderFilter;
     if (!matchesStatus) return false;
@@ -1028,6 +1035,13 @@ function getFilteredOrders() {
     }
 
     return true;
+  });
+
+  return [...filtered].sort((a, b) => {
+    const prioA = ORDER_STATUS_SORT_PRIORITY[String(a?.status || '').toLowerCase()] ?? 99;
+    const prioB = ORDER_STATUS_SORT_PRIORITY[String(b?.status || '').toLowerCase()] ?? 99;
+    if (prioA !== prioB) return prioA - prioB;
+    return Number(b?.id || 0) - Number(a?.id || 0);
   });
 }
 
@@ -1487,6 +1501,17 @@ async function handleDriverSmsOrTgReply(orderId, stageType, replyChar) {
     renderBottomActiveOrders(allOrders, getFocusedTrackingOrder());
   }
 }
+
+window.addEventListener('order:auto-cancelled-no-drivers', (e) => {
+  const cancelledId = Number(e.detail?.orderId);
+  if (!cancelledId) return;
+  saveCancelledOrderId(cancelledId);
+  allOrders = allOrders.map((o) =>
+    Number(o.id) === cancelledId ? { ...o, status: 'cancelled' } : o
+  );
+  renderBottomActiveOrders(allOrders, getFocusedTrackingOrder());
+  applyOrdersView();
+});
 
 setDriverReplyHandler(async (orderId, stageType, replyChar) => {
   await handleDriverSmsOrTgReply(orderId, stageType, replyChar);

@@ -234,7 +234,7 @@ export function renderDriversGrid(drivers = []) {
               <div class="driver-name">${d.fullName}</div>
               <div class="driver-car"><em>${d.carModel} ${d.carNumber}</em></div>
               <div class="driver-meta">Статус: <strong>${shiftLabel}</strong></div>
-              <div class="driver-meta">Клас: <strong>${classLabel}</strong> • Рейтинг: <strong>${d.rating ?? '5.0'}</strong></div>
+              <div class="driver-meta">Клас: <strong>${classLabel}</strong></div>
             </div>
           </div>
           ${tagsHtml}
