@@ -1,5 +1,5 @@
 import { apiRequest } from './api.js';
-import { showAlert, closeAllModals } from './ui.js';
+import { showAlert, closeAllModals, normalizeDriverTags } from './ui.js';
 import {
   showCandidateOnMap,
   clearOrderRouteFromMap,
@@ -54,6 +54,19 @@ function calcDistanceMeters(lat1, lng1, lat2, lng2) {
     Math.sin(dLat / 2) ** 2 +
     Math.cos(toRad(aLat)) * Math.cos(toRad(bLat)) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+}
+
+function driverMatchesOrderTags(driver, order) {
+  const requiredTags = normalizeDriverTags(order?.tags);
+  if (requiredTags.length === 0) return true;
+
+  const driverTagsSet = new Set(
+    normalizeDriverTags(driver?.tags).map((t) => String(t).trim().toLowerCase())
+  );
+
+  return requiredTags.every((reqTag) =>
+    driverTagsSet.has(String(reqTag).trim().toLowerCase())
+  );
 }
 
 function bindReopenMatchModalAfterAlert() {
@@ -138,15 +151,17 @@ export function findEligibleFinishingDriver(order, drivers = []) {
   for (const [, state] of orderRunStates.entries()) {
     if (!state || state.remainingMinutes > 3) continue;
 
+    const drv = drivers.find((d) => Number(d.id) === Number(state.driverId));
+    if (!drv || !driverMatchesOrderTags(drv, order)) continue;
+
     const lastCoord = state.pathCoords?.[state.pathCoords.length - 1] || [state.curLat, state.curLng];
     const endLat = Number(lastCoord[0]);
     const endLng = Number(lastCoord[1]);
     const matchPercent = calcProximityMatchPercent(endLat, endLng, pLat, pLng);
 
     if (matchPercent >= 85) {
-      const drv = drivers.find((d) => Number(d.id) === Number(state.driverId));
       return {
-        driver: drv || { id: state.driverId, lat: endLat, lng: endLng },
+        driver: drv,
         matchScore: matchPercent,
         etaAfterFinishMin: Number(state.remainingMinutes.toFixed(1)),
       };
@@ -238,9 +253,18 @@ async function renderMatchedDriverModal() {
 export async function openDriverMatchModal(orderResponse, drivers = [], excludedIds = []) {
   const order = orderResponse?.order;
   const excludedSet = new Set((Array.isArray(excludedIds) ? excludedIds : []).map(Number));
-  let rankedPool = buildRankedCandidatePool(orderResponse).filter(
-    (c) => !excludedSet.has(Number(c?.driver?.id))
-  );
+  const driversById = new Map((Array.isArray(drivers) ? drivers : []).map((d) => [Number(d.id), d]));
+
+  let rankedPool = buildRankedCandidatePool(orderResponse)
+    .map((c) => {
+      const fullDriver = driversById.get(Number(c?.driver?.id)) || c?.driver;
+      return fullDriver ? { ...c, driver: fullDriver } : c;
+    })
+    .filter(
+      (c) =>
+        !excludedSet.has(Number(c?.driver?.id)) &&
+        driverMatchesOrderTags(c?.driver, order)
+    );
 
   if (rankedPool.length === 0 && order && Array.isArray(drivers) && drivers.length > 0) {
     const pLat = Number(order.pickupLat);
@@ -249,10 +273,12 @@ export async function openDriverMatchModal(orderResponse, drivers = [], excluded
       .filter((drv) => {
         const id = Number(drv.id);
         if (excludedSet.has(id)) return false;
+        if (!driverMatchesOrderTags(drv, order)) return false;
+
         const onShift =
-            drv.status === 'available' &&
-            drv.shiftStatus !== 'busy' &&
-            (isDemoDriverId(drv.id) || drv.onShift === true);
+          drv.status === 'available' &&
+          drv.shiftStatus !== 'busy' &&
+          (isDemoDriverId(drv.id) || drv.onShift === true);
         return onShift && Number.isFinite(Number(drv.lat)) && Number.isFinite(Number(drv.lng));
       })
       .map((drv) => {
@@ -280,9 +306,13 @@ export async function openDriverMatchModal(orderResponse, drivers = [], excluded
           // Ігноруємо помилку оновлення статусу
         }
       }
+      const requiredTags = normalizeDriverTags(order?.tags);
+      const tagsHint = requiredTags.length
+        ? ` з необхідними опціями (${requiredTags.join(', ')})`
+        : '';
       showAlert(
-        'ВСІ МАШИНИ ЗАЙНЯТІ',
-        'На жаль, вільних автомобілів немає, а серед водіїв, які завершують поїздку до 3 хв, немає авто з підходящістю від 85%. Замовлення не прийнято.'
+        'ПІДХОДЯЩИХ МАШИН НЕМАЄ',
+        `На жаль, вільних автомобілів${tagsHint} зараз немає. Спробуйте змінити параметри замовлення або повторити пошук пізніше.`
       );
       return;
     }
@@ -658,7 +688,11 @@ export function initDriverDispatch(onDataChanged) {
         rejectedDriverIds,
       });
 
-      if (nextRes && nextRes.matchedDriver) {
+      if (
+        nextRes &&
+        nextRes.matchedDriver &&
+        driverMatchesOrderTags(nextRes.matchedDriver.driver, pendingOrderData.order)
+      ) {
         const existsInPool = candidatePool.some(
           (c) => Number(c.driver.id) === Number(nextRes.matchedDriver.id)
         );

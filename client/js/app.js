@@ -1962,6 +1962,8 @@ document.getElementById('new-order-form').addEventListener('submit', async (e) =
       tariff: document.querySelector('input[name="tariff"]:checked').value,
     });
 
+    const submittedOrderTags = [...selectedOrderTags];
+
     closeAllModals();
     document.getElementById('new-order-form').reset();
     selectedOrderTags = [];
@@ -1969,7 +1971,12 @@ document.getElementById('new-order-form').addEventListener('submit', async (e) =
     resetOrderRouteState();
     updateOrderPricePreview(allOrders);
     await refreshAllData();
-    await openDriverMatchModal(data, allDrivers);
+
+    const orderWithTags = {
+      ...(data?.order || {}),
+      tags: data?.order?.tags?.length ? data.order.tags : submittedOrderTags,
+    };
+    await openDriverMatchModal({ ...data, order: orderWithTags }, allDrivers);
   } catch (err) {
     closeAllModals();
     resetOrderRouteState();
