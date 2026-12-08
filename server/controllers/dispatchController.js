@@ -205,11 +205,21 @@ exports.confirmDriver = async (req, res) => {
     await driver.update({ status: 'busy' });
     const { sendSms } = require('../utils/smsService');
     if (driver.phone) {
-      await sendSms(
+      const smsResult = await sendSms(
         driver.phone,
         `Замовлення #${order.id}: подача ${order.pickupAddress} -> ${order.dropoffAddress}, ${order.price} грн. Відповідайте "+" або "-".`
       );
+      console.log('ConfirmDriver SMS result:', smsResult);
     }
+
+    // await driver.update({ status: 'busy' });
+    // const { sendSms } = require('../utils/smsService');
+    // if (driver.phone) {
+    //   await sendSms(
+    //     driver.phone,
+    //     `Замовлення #${order.id}: подача ${order.pickupAddress} -> ${order.dropoffAddress}, ${order.price} грн. Відповідайте "+" або "-".`
+    //   );
+    // }
 
     const updatedOrder = await Order.findByPk(id, {
       include: [{ model: Driver, attributes: ['id', 'fullName', 'carModel', 'carNumber', 'rating'] }],
@@ -310,49 +320,35 @@ exports.getAllOrders = async (req, res) => {
   }
 };
 
-// Оновити поточну геолокацію водія (OwnTracks / GPS-трекер / демо-трекінг)
 exports.updateDriverLocation = async (req, res) => {
   try {
-    const { id } = req.params;
-    const body = req.body || {};
-
-    // OwnTracks може надсилати службові пакети (_type: "config", "transition" тощо) без координат
-    if (body._type && body._type !== 'location') {
-      return res.status(200).json({ message: `Пакет типу ${body._type} прийнято` });
-    }
-
-    const rawLat = body.lat;
-    const rawLng = body.lng !== undefined ? body.lng : body.lon;
-    const nextLat = Number(rawLat);
-    const nextLng = Number(rawLng);
-
-    if (!Number.isFinite(nextLat) || !Number.isFinite(nextLng)) {
-      return res.status(400).json({ message: 'Некоректні координати lat/lon' });
-    }
-
-    const driver = await Driver.findByPk(id);
+    const driver = await Driver.findByPk(req.params.id);
     if (!driver) {
       return res.status(404).json({ message: 'Водія не знайдено' });
     }
 
-    const source = isDemoDriver(driver) ? 'demo' : 'real';
+    const lat = Number(req.body.lat);
+    const lng = Number(req.body.lng ?? req.body.lon);
+
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return res.status(400).json({ message: 'Некоректні координати' });
+    }
+
     const nextStatus = driver.status === 'busy' ? 'busy' : 'available';
 
     await driver.update({
-      lat: nextLat,
-      lng: nextLng,
-      locationSource: source,
-      lastLocationAt: new Date(),
+      lat,
+      lng,
       status: nextStatus,
     });
 
-    res.json({
-      message: 'Геолокацію водія оновлено',
+    res.status(200).json({
+      message: 'Геолокацію оновлено',
       driver: normalizeDriverForClient(driver),
     });
   } catch (error) {
     console.error(error);
-    res.status(500).json({ message: 'Помилка оновлення геолокації водія' });
+    res.status(500).json({ message: 'Помилка оновлення геолокації' });
   }
 };
 

@@ -1840,6 +1840,10 @@ document.getElementById('add-driver-form').addEventListener('submit', async (e) 
     });
   }
 
+  saveDeletedDriverIds(
+    loadDeletedDriverIds().filter((id) => Number(id) !== Number(createdRecord.id))
+  );
+
   allDrivers = [...allDrivers.filter((d) => Number(d.id) !== Number(createdRecord.id)), createdRecord];
   saveStoredDrivers(allDrivers);
 

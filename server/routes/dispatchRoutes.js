@@ -9,6 +9,8 @@ router.patch('/drivers/:id/location', dispatchController.updateDriverLocation);
 router.post('/drivers/:id/location', dispatchController.updateDriverLocation);
 router.patch('/drivers/:id', dispatchController.updateDriver);
 
+
+
 // Маршрути для замовлень
 router.get('/orders', dispatchController.getAllOrders);
 router.post('/orders', dispatchController.createOrder);
