@@ -5,16 +5,15 @@ export function showAlert(title, message, options = {}) {
   document.getElementById('alert-message').textContent = message;
 
   const sendLinkBtn =
-    document.getElementById('alert-send-link-btn') ||
-    document.querySelector('#alert-modal [data-send-link], #alert-modal .send-link-btn');
+    document.getElementById('send-owntracks-sms-btn') ||
+    document.getElementById('alert-send-link-btn');
 
   if (sendLinkBtn) {
-    if (options && options.showSendLink === true) {
+    if (options?.showSendLink === true) {
       sendLinkBtn.classList.remove('hidden');
-      sendLinkBtn.dataset.driverId = options.driverId ? String(options.driverId) : '';
     } else {
       sendLinkBtn.classList.add('hidden');
-      delete sendLinkBtn.dataset.driverId;
+      sendLinkBtn.onclick = null;
     }
   }
 
@@ -242,7 +241,6 @@ export function renderDriversGrid(drivers = []) {
           <div class="driver-card-actions">
             <button type="button" class="btn-secondary edit-driver-btn" data-id="${d.id}">РЕДАГУВАТИ</button>
             <button type="button" class="btn-secondary connect-driver-gps-btn" data-id="${d.id}">ГЕОЛОКАЦІЯ</button>
-            <button type="button" class="btn-secondary send-link-driver-btn" data-id="${d.id}">НАДІСЛАТИ ПОСИЛАННЯ</button>
             <button type="button" class="delete-driver-btn" data-id="${d.id}">ВИДАЛИТИ</button>
           </div>
         </div>

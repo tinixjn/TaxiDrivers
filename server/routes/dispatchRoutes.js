@@ -17,6 +17,7 @@ router.post('/orders', dispatchController.createOrder);
 router.patch('/orders/:id/confirm-driver', dispatchController.confirmDriver);
 router.post('/orders/:id/next-candidate', dispatchController.nextCandidate);
 router.patch('/orders/:id/complete', dispatchController.completeOrder);
+router.patch('/orders/:id/cancel', dispatchController.cancelOrder);
 
 router.get('/traffic', dispatchController.getTrafficStatus);
 

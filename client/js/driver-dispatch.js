@@ -323,18 +323,29 @@ export async function completeOrderAutomaticallyByGps(orderId) {
   if (!id || notifiedTripCompleteOrders.has(id)) return;
   notifiedTripCompleteOrders.add(id);
 
+  const prevState = orderRunStates.get(id);
+  const driverId = prevState?.driverId ? Number(prevState.driverId) : null;
+
   stopDriverTracking(id);
   orderRunStates.delete(id);
   notifiedPickupArrivalOrders.delete(id);
   notifiedBoardedOrders.delete(id);
 
   try {
-    await apiRequest(`/orders/${id}`, 'PATCH', { status: 'completed' });
+    await apiRequest(`/orders/${id}/complete`, 'PATCH');
   } catch {
     try {
-      await apiRequest(`/orders/${id}/complete`, 'PATCH');
+      await apiRequest(`/orders/${id}`, 'PATCH', { status: 'completed' });
     } catch {
       // Оновимо стани через колбек
+    }
+  }
+
+  if (driverId && isDemoDriverId(driverId)) {
+    try {
+      await apiRequest(`/drivers/${driverId}`, 'PATCH', { status: 'available' });
+    } catch {
+      // Ігноруємо помилку
     }
   }
 

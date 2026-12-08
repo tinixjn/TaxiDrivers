@@ -320,6 +320,37 @@ exports.getAllOrders = async (req, res) => {
   }
 };
 
+// Скасувати замовлення та звільнити водія
+exports.cancelOrder = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const order = await Order.findByPk(id);
+    if (!order) {
+      return res.status(404).json({ message: 'Замовлення не знайдено' });
+    }
+
+    const previousDriverId = order.driverId;
+
+    await order.update({
+      status: 'cancelled',
+      driverId: null,
+    });
+
+    if (previousDriverId) {
+      const driver = await Driver.findByPk(previousDriverId);
+      if (driver) {
+        const nextStatus = isDemoDriver(driver) || hasFreshGps(driver) ? 'available' : 'offline';
+        await driver.update({ status: nextStatus });
+      }
+    }
+
+    res.json({ message: 'Замовлення скасовано, водія звільнено', order });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ message: 'Помилка скасування замовлення' });
+  }
+};
+
 exports.updateDriverLocation = async (req, res) => {
   try {
     if (req.body?._type && req.body._type !== 'location') {
