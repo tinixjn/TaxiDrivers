@@ -77,31 +77,36 @@ exports.handleIncomingSms = async (req, res) => {
     if (!order) {
       return res.status(404).json({ message: 'Активного або очікуючого замовлення для водія немає' });
     }
+    
+    const fullOrder = await Order.findByPk(order.id);
 
-    // Сценарій 1: водій надіслав "+"
     if (replyChar === '+') {
-      await order.update({ status: 'active' });
-      await driver.update({ status: 'busy' });
-
       return res.json({
         message: 'Отримано підтвердження "+" від водія',
+        alertType: 'driver_accepted',
         orderId: order.id,
         driverId: driver.id,
+        driverName: driver.fullName,
+        pickupAddress: order.pickupAddress,
+        dropoffAddress: order.dropoffAddress,
         action: 'accepted_or_boarded',
-        orderStatus: order.status,
+        orderStatus: fullOrder.status,
+        driverStatus: 'busy',
       });
     }
 
-    // Сценарій 2: водій надіслав "-" (відмова приймати замовлення та їхати на точку)
     if (replyChar === '-') {
-      await order.update({ driverId: null, status: 'pending' });
-      await driver.update({ status: 'available' });
-
       return res.json({
         message: 'Отримано відмову "-" водія від прийняття замовлення та подачі на точку',
+        alertType: 'driver_rejected',
         orderId: order.id,
         rejectedDriverId: driver.id,
+        driverName: driver.fullName,
+        pickupAddress: order.pickupAddress,
+        dropoffAddress: order.dropoffAddress,
         action: 'candidate_rejected',
+        orderStatus: fullOrder.status, // 'pending'
+        driverStatus: 'available',
       });
     }
   } catch (err) {

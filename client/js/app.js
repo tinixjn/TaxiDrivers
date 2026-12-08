@@ -201,6 +201,160 @@ let pendingDeleteDriverId = null;
 let hasCenteredOnDriversOnce = false;
 let stopDemoLoop = null;
 
+const lastSeenRejectedOrders = new Set();
+const lastSeenAcceptedOrders = new Set();
+const previousOrderSnapshotById = new Map();
+let backgroundSyncTimer = null;
+
+function showFullScreenDriverAlert({ type, orderId, driverName, pickupAddress, dropoffAddress }) {
+  document.getElementById('fullscreen-sms-alert')?.remove();
+
+  const isReject = type === 'reject';
+  const titleText = isReject
+    ? `ВОДІЙ ВІДХИЛИВ ЗАМОВЛЕННЯ #${orderId} (-)`
+    : `ВОДІЙ ПІДТВЕРДИВ ЗАМОВЛЕННЯ #${orderId} (+)`;
+
+  const descText = isReject
+    ? `Водій ${driverName || ''} відхилив замовлення. Статус повернуто в «ОЧІКУВАННЯ», водій знову вільний.`
+    : `Водій ${driverName || ''} підтвердив замовлення. Статус переведено в «АКТИВНІ», водій зайнятий.`;
+
+  const overlay = document.createElement('div');
+  overlay.id = 'fullscreen-sms-alert';
+  overlay.style.cssText = `
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    background: rgba(15, 12, 24, 0.78);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  `;
+
+  overlay.innerHTML = `
+    <div style="
+      width: 100%;
+      max-width: 540px;
+      background: #ffffff;
+      border-radius: 20px;
+      padding: 28px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+      border-top: 8px solid ${isReject ? '#d93848' : '#1f9d55'};
+      font-family: inherit;
+    ">
+      <h2 style="margin: 0 0 12px; font-size: 22px; color: ${isReject ? '#b91c1c' : '#15803d'};">
+        ${titleText}
+      </h2>
+      <p style="margin: 0 0 14px; font-size: 16px; line-height: 1.5; color: #1f2937;">
+        ${descText}
+      </p>
+      <p style="margin: 0 0 24px; font-size: 14px; color: #4b5563;">
+        <strong>Маршрут:</strong> ${pickupAddress || ''} → ${dropoffAddress || ''}
+      </p>
+      <div style="display: flex; gap: 12px; justify-content: flex-end; flex-wrap: wrap;">
+        ${
+          isReject
+            ? `<button id="sms-alert-assign-btn" type="button" style="
+                padding: 12px 18px;
+                border-radius: 10px;
+                border: none;
+                background: #2b1b54;
+                color: #ffffff;
+                font-weight: 600;
+                cursor: pointer;
+              ">Обрати водія</button>`
+            : ''
+        }
+        <button id="sms-alert-close-btn" type="button" style="
+          padding: 12px 20px;
+          border-radius: 10px;
+          border: 1px solid #d1d5db;
+          background: #f9fafb;
+          color: #111827;
+          font-weight: 600;
+          cursor: pointer;
+        ">Зрозуміло</button>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(overlay);
+
+  document.getElementById('sms-alert-close-btn')?.addEventListener('click', () => {
+    overlay.remove();
+  });
+
+  document.getElementById('sms-alert-assign-btn')?.addEventListener('click', async () => {
+    overlay.remove();
+    const targetOrder = allOrders.find((o) => Number(o.id) === Number(orderId));
+    if (targetOrder) {
+      allDrivers = await fetchFreshSyncedDrivers();
+      await openDriverMatchModal({ order: targetOrder }, allDrivers);
+    }
+  });
+}
+
+function detectExternalDriverReplies(ordersList = [], driversList = []) {
+  for (const order of ordersList) {
+    const orderId = Number(order.id);
+    if (!orderId) continue;
+
+    const prev = previousOrderSnapshotById.get(orderId);
+    const currDriverId = order.driverId != null ? Number(order.driverId) : null;
+    const currStatus = String(order.status || '');
+
+    if (prev) {
+      const hadAssignedDriver = prev.driverId != null && prev.driverId > 0;
+      const driverObj =
+        driversList.find((d) => Number(d.id) === Number(prev.driverId || currDriverId)) ||
+        order.Driver ||
+        null;
+      const driverName = driverObj?.fullName || (prev.driverId ? `ID #${prev.driverId}` : 'Водій');
+
+      // Випадок "-": водій був прив'язаний, тепер замовлення знову 'pending' і driverId === null
+      if (
+        hadAssignedDriver &&
+        currStatus === 'pending' &&
+        currDriverId === null &&
+        !lastSeenRejectedOrders.has(orderId)
+      ) {
+        lastSeenRejectedOrders.add(orderId);
+        stopDriverTracking(orderId);
+        showFullScreenDriverAlert({
+          type: 'reject',
+          orderId,
+          driverName,
+          pickupAddress: order.pickupAddress,
+          dropoffAddress: order.dropoffAddress,
+        });
+      }
+
+      // Випадок "+": замовлення стало 'active' і має driverId
+      if (
+        prev.status !== 'active' &&
+        currStatus === 'active' &&
+        currDriverId !== null &&
+        !lastSeenAcceptedOrders.has(orderId)
+      ) {
+        lastSeenAcceptedOrders.add(orderId);
+        showFullScreenDriverAlert({
+          type: 'accept',
+          orderId,
+          driverName,
+          pickupAddress: order.pickupAddress,
+          dropoffAddress: order.dropoffAddress,
+        });
+      }
+    }
+
+    previousOrderSnapshotById.set(orderId, {
+      status: currStatus,
+      driverId: currDriverId,
+    });
+  }
+}
+
 let currentDriverShiftFilter = 'all';
 let currentDriverClassFilter = 'all';
 let currentDriverTagFilter = 'all';
@@ -889,6 +1043,14 @@ function initWorkspace(user) {
     fillAdminCoefficientsForm();
     return;
   }
+  if (!backgroundSyncTimer) {
+    backgroundSyncTimer = setInterval(() => {
+      const isLoggedIn = mainScreen?.classList.contains('active');
+      if (isLoggedIn) {
+        refreshAllData();
+      }
+    }, 3500);
+  }
 
   adminScreen?.classList.remove('active');
   adminScreen?.classList.add('hidden');
@@ -926,6 +1088,7 @@ async function refreshAllData() {
       return { ...o, tripStage: stage, tripStageLabel: stageLabel };
     });
     allOrders = archiveStalePendingOrders(allOrders, 1);
+    detectExternalDriverReplies(allOrders, allDrivers);
 
     if (getFocusedTrackingOrder() !== null) {
       const focusedStillActive = allOrders.some(
@@ -944,6 +1107,7 @@ async function refreshAllData() {
     applyOrdersView();
 
     allDrivers = await fetchFreshSyncedDrivers();
+    detectExternalDriverReplies(allOrders, allDrivers);
     syncLatestDriversCoords(allDrivers);
     applyDriversView();
     updateMapMarkers();
