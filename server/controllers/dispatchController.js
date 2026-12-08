@@ -322,6 +322,10 @@ exports.getAllOrders = async (req, res) => {
 
 exports.updateDriverLocation = async (req, res) => {
   try {
+    if (req.body?._type && req.body._type !== 'location') {
+      return res.status(200).json([]);
+    }
+
     const driver = await Driver.findByPk(req.params.id);
     if (!driver) {
       return res.status(404).json({ message: 'Водія не знайдено' });
@@ -341,6 +345,10 @@ exports.updateDriverLocation = async (req, res) => {
       lng,
       status: nextStatus,
     });
+
+    if (req.body?._type === 'location') {
+      return res.status(200).json([]);
+    }
 
     res.status(200).json({
       message: 'Геолокацію оновлено',
