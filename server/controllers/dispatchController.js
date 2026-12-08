@@ -161,6 +161,25 @@ exports.createOrder = async (req, res) => {
   }
 };
 
+exports.updateDriver = async (req, res) => {
+  try {
+    const driver = await Driver.findByPk(req.params.id);
+    if (!driver) return res.status(404).json({ message: 'Водія не знайдено' });
+    const { fullName, phone, carModel, carNumber, carClass, status } = req.body;
+    await driver.update({
+      ...(fullName ? { fullName } : {}),
+      ...(phone ? { phone } : {}),
+      ...(carModel ? { carModel } : {}),
+      ...(carNumber ? { carNumber } : {}),
+      ...(carClass ? { carClass } : {}),
+      ...(status ? { status } : {}),
+    });
+    res.json({ message: 'Дані водія оновлено', driver: normalizeDriverForClient(driver) });
+  } catch (error) {
+    res.status(400).json({ message: 'Помилка оновлення: перевірте унікальність телефону та номера авто' });
+  }
+};
+
 // Підтвердити призначення водія по заявці
 exports.confirmDriver = async (req, res) => {
   try {

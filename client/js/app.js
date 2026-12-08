@@ -2,13 +2,11 @@ import { API_URL, apiRequest } from './api.js';
 import {
   initDriverDispatch,
   openDriverMatchModal,
-  setActiveChatOrder,
   stopDriverTracking,
   setFocusedTrackingOrder,
   getFocusedTrackingOrder,
   getOrderTrackingSnapshot,
   setDriverReplyHandler,
-  pushOrderChatMessage,
   completeOrderAutomaticallyByGps,
 } from './driver-dispatch.js';
 import {
@@ -31,6 +29,8 @@ import {
   resetOrderRouteState,
   getSelectedRouteCoords,
   applyDraggedRoutePoint,
+  saveTariffCoefficients,
+  getTariffCoefficients,
 } from './order-pricing.js';
 import {
   hasHouseOrSpecificPoint,
@@ -208,7 +208,6 @@ let currentDriverTagFilter = 'all';
 let currentDriverSort = 'default';
 let currentSearchQuery = '';
 let activeTabName = 'map-tab';
-let activeChatRecipient = 'Водію';
 let selectedOrderTags = [];
 
 let selectedNewDriverPhoto = DEFAULT_DRIVER_PHOTO;
@@ -223,6 +222,7 @@ const registerForm = document.getElementById('register-form');
 const profileDropdown = document.getElementById('profile-dropdown');
 const searchInputEl = document.getElementById('address-search-input');
 const mapSearchSuggestionsEl = document.getElementById('map-search-suggestions');
+const adminScreen = document.getElementById('admin-screen');
 let mapSearchDebounceTimer = null;
 
 setRoutePointDragHandler((pointType, moved) => {
@@ -331,13 +331,11 @@ function mergeDriversWithLocalCache(serverDrivers = []) {
     }
   }
 
-  const result = Array.from(mergedMap.values());
+  const result = Array.from(mergedMap.values()).filter(
+    (d) => isDemoAllowedForCurrentUser() || !isDemoDriverId(d.id)
+  );
   saveStoredDrivers(result);
   return result;
-}
-
-function appendOrderChatMessage(orderId, senderRole, text) {
-  pushOrderChatMessage(orderId, senderRole, text);
 }
 
 document.querySelectorAll('.close-modal').forEach((btn) => {
@@ -378,6 +376,16 @@ registerForm.addEventListener('submit', async (e) => {
   const name = document.getElementById('reg-name').value.trim();
   const password = document.getElementById('reg-password').value;
   const confirmPassword = document.getElementById('reg-confirm-password').value;
+  const phoneVal = document.getElementById('reg-phone')?.value.trim() || '';
+  const loginVal = document.getElementById('reg-login')?.value.trim() || '';
+  const phoneDigits = phoneVal.replace(/\D/g, '');
+
+  if (!loginVal) {
+    return showAlert('ПОМИЛКА', 'Вкажіть логін для входу в систему.');
+  }
+  if (phoneDigits.length !== 12 || !phoneDigits.startsWith('380')) {
+    return showAlert('ПОМИЛКА', 'Введіть повний номер телефону у форматі +380XXXXXXXXX (12 цифр).');
+  }
 
   if (password !== confirmPassword) {
     return showAlert('ПОМИЛКА', 'Введені паролі не збігаються. Перевірте правильність введення.');
@@ -706,6 +714,7 @@ function ensureDemoLoopStarted() {
 
   stopDemoLoop = startDemoDriversLiveLoop({
     getDrivers: () => allDrivers,
+    getActiveOrders: () => allOrders,
     getCityCenter: async () => {
       const savedUser = JSON.parse(localStorage.getItem('user') || 'null');
       return resolveDispatcherCityCenter(savedUser?.city || savedUser?.location || '');
@@ -722,9 +731,134 @@ function ensureDemoLoopStarted() {
   });
 }
 
+document.getElementById('admin-coefficients-form')?.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const nextCoefs = {};
+  for (const tariff of ['economy', 'standard', 'business']) {
+    nextCoefs[tariff] = {
+      base: Number(document.getElementById(`coef-${tariff}-base`)?.value),
+      perKm: Number(document.getElementById(`coef-${tariff}-perKm`)?.value),
+      perOrder: Number(document.getElementById(`coef-${tariff}-perOrder`)?.value),
+    };
+  }
+  saveTariffCoefficients(nextCoefs);
+  showAlert('ЗБЕРЕЖЕНО', 'Коефіцієнти тарифів оновлено.');
+});
+
+document.getElementById('admin-logout-btn')?.addEventListener('click', () => {
+  localStorage.removeItem('token');
+  localStorage.removeItem('user');
+  adminScreen?.classList.remove('active');
+  adminScreen?.classList.add('hidden');
+  authScreen.classList.add('active');
+});
+
+function fillAdminCoefficientsForm() {
+  const coefs = getTariffCoefficients();
+  for (const tariff of ['economy', 'standard', 'business']) {
+    const baseEl = document.getElementById(`coef-${tariff}-base`);
+    const perKmEl = document.getElementById(`coef-${tariff}-perKm`);
+    const perOrderEl = document.getElementById(`coef-${tariff}-perOrder`);
+    if (baseEl) baseEl.value = coefs[tariff].base;
+    if (perKmEl) perKmEl.value = coefs[tariff].perKm;
+    if (perOrderEl) perOrderEl.value = coefs[tariff].perOrder;
+  }
+}
+
+let orderDateFrom = '';
+let orderDateTo = '';
+
+function isOrderInSelectedPeriod(order) {
+  if (!orderDateFrom && !orderDateTo) return true;
+
+  const rawDate = order?.createdAt || order?.updatedAt;
+  if (!rawDate) return false;
+
+  const orderTime = new Date(rawDate).getTime();
+  if (!Number.isFinite(orderTime)) return false;
+
+  if (orderDateFrom) {
+    const fromTime = new Date(`${orderDateFrom}T00:00:00`).getTime();
+    if (orderTime < fromTime) return false;
+  }
+
+  if (orderDateTo) {
+    const toTime = new Date(`${orderDateTo}T23:59:59.999`).getTime();
+    if (orderTime > toTime) return false;
+  }
+
+  return true;
+}
+
+function getFilteredOrders() {
+  const query = currentSearchQuery.trim().toLowerCase();
+
+  return allOrders.filter((o) => {
+    const matchesStatus =
+      currentOrderFilter === 'all' || o.status === currentOrderFilter;
+    if (!matchesStatus) return false;
+
+    if (!isOrderInSelectedPeriod(o)) return false;
+
+    if (query) {
+      const haystack = [
+        o.id,
+        o.pickupAddress,
+        o.dropoffAddress,
+        o.clientPhone,
+        o.tariff,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      if (!haystack.includes(query)) return false;
+    }
+
+    return true;
+  });
+}
+
+function applyOrdersView() {
+  renderOrdersList(getFilteredOrders(), 'all');
+}
+
+document.getElementById('order-date-from')?.addEventListener('change', (e) => {
+  orderDateFrom = e.target.value || '';
+  applyOrdersView();
+});
+
+document.getElementById('order-date-to')?.addEventListener('change', (e) => {
+  orderDateTo = e.target.value || '';
+  applyOrdersView();
+});
+
+document.getElementById('reset-order-date-filter-btn')?.addEventListener('click', () => {
+  orderDateFrom = '';
+  orderDateTo = '';
+  const fromInput = document.getElementById('order-date-from');
+  const toInput = document.getElementById('order-date-to');
+  if (fromInput) fromInput.value = '';
+  if (toInput) toInput.value = '';
+  applyOrdersView();
+});
+
 function initWorkspace(user) {
   authScreen.classList.remove('active');
+
+  if (String(user?.role || '').toLowerCase() === 'admin') {
+    mainScreen.classList.remove('active');
+    mainScreen.classList.add('hidden');
+    adminScreen?.classList.remove('hidden');
+    adminScreen?.classList.add('active');
+    fillAdminCoefficientsForm();
+    return;
+  }
+
+  adminScreen?.classList.remove('active');
+  adminScreen?.classList.add('hidden');
+  mainScreen.classList.remove('hidden');
   mainScreen.classList.add('active');
+
   const deletedSet = new Set(loadDeletedDriverIds());
   allDrivers = loadStoredDrivers()
     .filter((d) => !deletedSet.has(Number(d.id)))
@@ -771,10 +905,11 @@ async function refreshAllData() {
     }
 
     renderBottomActiveOrders(allOrders, getFocusedTrackingOrder());
-    renderOrdersList(allOrders, currentOrderFilter);
+    applyOrdersView();
 
     const drivers = await apiRequest('/drivers');
     allDrivers = mergeDriversWithLocalCache(drivers);
+    allDrivers = allDrivers.filter((d) => isDemoAllowedForCurrentUser() || !isDemoDriverId(d.id));
     const busyDriverIdsWithActiveOrder = new Set(
       allOrders
         .filter((o) => o.status === 'active' && o.driverId)
@@ -825,9 +960,6 @@ async function refreshAllData() {
           renderBottomActiveOrders,
           updateMapMarkers,
           refreshAllData,
-          onDriverEvent: (ordId, sender, msg) => {
-            pushOrderChatMessage(ordId, sender, msg);
-          },
         });
       } else {
         stopDriverTracking(actOrder.id);
@@ -843,7 +975,11 @@ async function refreshAllData() {
           await completeOrderAutomaticallyByGps(actOrder.id);
           continue;
         }
-        if (Number(getFocusedTrackingOrder()) === Number(actOrder.id) && map && hasFreshRealGpsSignal(liveDrv)) {
+        if (
+          Number(getFocusedTrackingOrder()) === Number(actOrder.id) &&
+          map &&
+          hasFreshRealGpsSignal(liveDrv)
+        ) {
           updateLiveDriverMarker(map, liveDrv, 'Реальна геолокація (GPS)');
         }
       }
@@ -874,7 +1010,7 @@ document.querySelectorAll('.filter-btn').forEach((btn) => {
     document.querySelectorAll('.filter-btn').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
     currentOrderFilter = btn.dataset.status;
-    renderOrdersList(allOrders, currentOrderFilter);
+    applyOrdersView();
   });
 });
 
@@ -923,7 +1059,7 @@ document.getElementById('active-orders-bar')?.addEventListener('click', async (e
       : o
   );
   renderBottomActiveOrders(allOrders, getFocusedTrackingOrder());
-  renderOrdersList(allOrders, currentOrderFilter);
+  applyOrdersView();
 
   const order = allOrders.find((item) => Number(item.id) === orderId);
   if (!order || order.status !== 'active') {
@@ -971,9 +1107,6 @@ document.getElementById('active-orders-bar')?.addEventListener('click', async (e
         renderBottomActiveOrders,
         updateMapMarkers,
         refreshAllData,
-        onDriverEvent: (ordId, sender, msg) => {
-          pushOrderChatMessage(ordId, sender, msg);
-        },
       });
     } else {
       stopDriverTracking(order.id);
@@ -1015,6 +1148,9 @@ document.body.addEventListener('click', async (e) => {
   if (!cancelBtn) return;
 
   const orderId = Number(cancelBtn.dataset.id);
+  const targetOrder = allOrders.find((o) => Number(o.id) === orderId);
+  const driverId = Number(targetOrder?.driverId || 0);
+
   stopDriverTracking(orderId);
   saveCancelledOrderId(orderId);
 
@@ -1026,6 +1162,30 @@ document.body.addEventListener('click', async (e) => {
     } catch {
       // Статус залишається скасованим у локальному стані
     }
+  }
+
+  if (driverId) {
+    const freeDriverPayload = {
+      status: 'available',
+      shiftStatus: 'available',
+      onShift: true,
+    };
+
+    try {
+      await apiRequest(`/drivers/${driverId}`, 'PATCH', freeDriverPayload);
+    } catch {
+      // Якщо запит не пройшов, оновимо локальний стан
+    }
+
+    allDrivers = allDrivers.map((d) =>
+      Number(d.id) === driverId
+        ? enrichDriverRecord({ ...d, ...freeDriverPayload })
+        : enrichDriverRecord(d)
+    );
+    saveStoredDrivers(allDrivers);
+    syncLatestDriversCoords(allDrivers);
+    updateMapMarkers(allDrivers);
+    applyDriversView();
   }
 
   allOrders = allOrders.map((o) =>
@@ -1041,28 +1201,11 @@ document.body.addEventListener('click', async (e) => {
   }
 
   renderBottomActiveOrders(allOrders, getFocusedTrackingOrder());
-  renderOrdersList(allOrders, currentOrderFilter);
+  applyOrdersView();
   document.getElementById('order-details-modal')?.classList.add('hidden');
   closeAllModals();
   showAlert('ЗАМОВЛЕННЯ СКАСОВАНО', `Заявку #${orderId} переведено у статус «СКАСОВАНІ».`);
 });
-
-function syncQuickMessageButtonsForRecipient(recipient) {
-  const isClient = recipient === 'Клієнту';
-  document.querySelectorAll('.quick-msg-btn').forEach((btn) => {
-    const tpl = btn.dataset.template;
-    const clientOnly =
-      tpl === 'driver_info' ||
-      tpl === 'arrived' ||
-      tpl === 'completed' ||
-      tpl === 'cancelled';
-    const driverOnly =
-      tpl === 'order_info' ||
-      tpl === 'driver_reply_plus' ||
-      tpl === 'driver_reply_minus';
-    btn.classList.toggle('hidden', isClient ? !clientOnly : !driverOnly);
-  });
-}
 
 async function handleDriverSmsOrTgReply(orderId, stageType, replyChar) {
   const id = Number(orderId);
@@ -1077,7 +1220,7 @@ async function handleDriverSmsOrTgReply(orderId, stageType, replyChar) {
       order.status = 'active';
       order.tripStage = 'en_route_to_pickup';
       order.tripStageLabel = 'Водій їде на точку';
-      pushOrderChatMessage(id, 'Водій (+)', 'Замовлення прийнято, виїжджаю на точку.');
+
       if (order.driverId) {
         allDrivers = allDrivers.map((d) =>
           Number(d.id) === Number(order.driverId)
@@ -1089,15 +1232,20 @@ async function handleDriverSmsOrTgReply(orderId, stageType, replyChar) {
         updateMapMarkers(allDrivers);
         applyDriversView();
       }
-      renderOrdersList(allOrders, currentOrderFilter);
+
+      applyOrdersView();
       renderBottomActiveOrders(allOrders, getFocusedTrackingOrder());
+      showAlert(
+        'ВОДІЙ ПІДТВЕРДИВ (+)',
+        `Водій прийняв замовлення #${id}. Повідомте клієнта дзвінком.`
+      );
       return;
     }
 
     if (cleanReply === '-') {
       const rejectedDriverId = Number(order.driverId);
-      pushOrderChatMessage(id, 'Водій (-)', 'Відмовився від замовлення.');
       stopDriverTracking(id);
+
       if (rejectedDriverId) {
         allDrivers = allDrivers.map((d) =>
           Number(d.id) === rejectedDriverId
@@ -1106,16 +1254,19 @@ async function handleDriverSmsOrTgReply(orderId, stageType, replyChar) {
         );
         saveStoredDrivers(allDrivers);
       }
+
       order.status = 'pending';
       order.driverId = null;
-      renderOrdersList(allOrders, currentOrderFilter);
+      applyOrdersView();
       renderBottomActiveOrders(allOrders, getFocusedTrackingOrder());
       document.getElementById('order-details-modal')?.classList.add('hidden');
       closeAllModals();
+
       showAlert(
         'ВОДІЙ ВІДМОВИВСЯ (-)',
-        `Водій надіслав "-". Підбираємо наступного водія для замовлення #${id}.`
+        `Водій надіслав "-" по замовленню #${id}. Запропонуйте замовлення наступному водію.`
       );
+
       await openDriverMatchModal(
         { order },
         allDrivers,
@@ -1125,120 +1276,18 @@ async function handleDriverSmsOrTgReply(orderId, stageType, replyChar) {
     }
   }
 
-  if (stageType === 'board') {
-    if (cleanReply === '+') {
-      order.status = 'active';
-      order.tripStage = 'passenger_on_board';
-      order.tripStageLabel = 'Пасажир у авто';
-      pushOrderChatMessage(id, 'Водій (+)', 'Пасажир сів в автомобіль, рушаємо.');
-      renderOrdersList(allOrders, currentOrderFilter);
-      renderBottomActiveOrders(allOrders, getFocusedTrackingOrder());
-      return;
-    }
-
-    if (cleanReply === '-') {
-      const snap = getOrderTrackingSnapshot(id);
-      const waitingElapsedMs = snap?.arrivedPickupAt ? Date.now() - snap.arrivedPickupAt : 0;
-      const isOverThreeMinutes = waitingElapsedMs > 3 * 60 * 1000;
-
-      if (isOverThreeMinutes) {
-        pushOrderChatMessage(
-          id,
-          'Система',
-          'Водій надіслав "-", але відмова через відсутність пасажира недоступна після 3 хвилин очікування.'
-        );
-        showAlert(
-          'ЛІМІТ ОЧІКУВАННЯ ПЕРЕВИЩЕНО',
-          'Водій перебуває на точці більше 3 хвилин, тому не може надіслати "-" для скасування через відсутність пасажира.'
-        );
-        return;
-      }
-
-      stopDriverTracking(id);
-      saveCancelledOrderId(id);
-      order.status = 'cancelled';
-      if (order.driverId) {
-        allDrivers = allDrivers.map((d) =>
-          Number(d.id) === Number(order.driverId)
-            ? enrichDriverRecord({ ...d, status: 'available', shiftStatus: 'available', onShift: true })
-            : enrichDriverRecord(d)
-        );
-        saveStoredDrivers(allDrivers);
-      }
-      try {
-        await apiRequest(`/orders/${id}`, 'PATCH', { status: 'cancelled' });
-      } catch {
-        // Локально скасовано
-      }
-      pushOrderChatMessage(id, 'Водій (-)', 'Пасажира немає на точці (до 3 хв).');
-      pushOrderChatMessage(
-        id,
-        'Клієнту (авто)',
-        'Поїздку скасовано, оскільки пасажир не вийшов до автомобіля у відведений час.'
-      );
-      renderOrdersList(allOrders, currentOrderFilter);
-      renderBottomActiveOrders(allOrders, getFocusedTrackingOrder());
-      document.getElementById('order-details-modal')?.classList.add('hidden');
-      closeAllModals();
-      showAlert(
-        'ПОЇЗДКУ СКАСОВАНО',
-        `Водій надіслав "-". Замовлення #${id} скасовано, клієнту автоматично надіслано сповіщення.`
-      );
-    }
+  if (stageType === 'board' && cleanReply === '+') {
+    order.status = 'active';
+    order.tripStage = 'passenger_on_board';
+    order.tripStageLabel = 'Пасажир у авто';
+    applyOrdersView();
+    renderBottomActiveOrders(allOrders, getFocusedTrackingOrder());
   }
 }
 
 setDriverReplyHandler(async (orderId, stageType, replyChar) => {
   await handleDriverSmsOrTgReply(orderId, stageType, replyChar);
 });
-
-document.body.addEventListener('click', (e) => {
-  const targetBtn = e.target.closest('.chat-target-btn');
-  if (targetBtn) {
-    document.querySelectorAll('.chat-target-btn').forEach((b) => b.classList.remove('active'));
-    targetBtn.classList.add('active');
-    activeChatRecipient = targetBtn.dataset.target || 'Водію';
-    syncQuickMessageButtonsForRecipient(activeChatRecipient);
-    return;
-  }
-
-  const tplBtn = e.target.closest('.quick-msg-btn');
-  if (!tplBtn) return;
-
-  const titleText = document.getElementById('details-order-title')?.textContent || '';
-  const orderId = Number(titleText.replace(/\D/g, ''));
-  const order = allOrders.find((o) => Number(o.id) === orderId);
-  if (!order) return;
-
-  const driver =
-    allDrivers.find((d) => Number(d.id) === Number(order.driverId)) || order.Driver || {};
-  const input = document.getElementById('order-chat-input');
-  if (!input) return;
-
-  const templates = {
-    order_info: `[Водію] Замовлення #${order.id}: ${order.pickupAddress} → ${order.dropoffAddress}, тариф ${order.tariff.toUpperCase()}, ${order.price} грн. Відповідь: "+" або "-".`,
-    driver_reply_plus: `[Водію] Запит підтвердження (+): чи прийнято / чи пасажир сів в авто?`,
-    driver_reply_minus: `[Водію] Запит відмови (-): відмова від замовлення або пасажира немає (до 3 хв на точці).`,
-    driver_info: `[Клієнту] До вас їде ${driver.fullName || 'водій'} на ${driver.carModel || 'авто'} (${driver.carNumber || 'номер уточнюється'}).`,
-    arrived: `[Клієнту] Водій прибув за адресою ${order.pickupAddress} та очікує на вас.`,
-    completed: `[Клієнту] Поїздку за замовленням #${order.id} завершено. Вартість: ${order.price} грн. Дякуємо!`,
-    cancelled: `[Клієнту] Поїздку за замовленням #${order.id} скасовано. Перепрошуємо за незручності.`,
-  };
-
-  input.value = templates[tplBtn.dataset.template] || '';
-  input.focus();
-});
-
-document.getElementById('send-order-chat-btn')?.addEventListener('click', () => {
-  const input = document.getElementById('order-chat-input');
-  if (!input) return;
-  const raw = input.value.trim();
-  if (!raw) return;
-
-  if (!raw.startsWith('[')) {
-    input.value = `[${activeChatRecipient}] ${raw}`;
-  }
-}, true);
 
 document.body.addEventListener('click', (e) => {
   if (e.target.closest('#active-orders-bar')) return;
@@ -1284,9 +1333,7 @@ document.body.addEventListener('click', (e) => {
     actionsBox.innerHTML = `<button type="button" class="btn-primary close-modal">ЗАКРИТИ</button>`;
   }
 
-  syncQuickMessageButtonsForRecipient(activeChatRecipient);
   document.getElementById('order-details-modal').classList.remove('hidden');
-  setActiveChatOrder(order.id);
 });
 
 document.body.addEventListener('click', async (e) => {
@@ -1608,22 +1655,7 @@ searchInputEl?.addEventListener('input', (e) => {
     return;
   }
 
-  const query = currentSearchQuery.trim().toLowerCase();
-  const baseList =
-    currentOrderFilter === 'all'
-      ? allOrders
-      : allOrders.filter((o) => o.status === currentOrderFilter);
-
-  const searched = query
-    ? baseList.filter(
-        (o) =>
-          String(o.id).includes(query) ||
-          o.pickupAddress.toLowerCase().includes(query) ||
-          o.dropoffAddress.toLowerCase().includes(query)
-      )
-    : baseList;
-
-  renderOrdersList(searched, 'all');
+  applyOrdersView();
 });
 
 initOrderPricing(() => allOrders);
@@ -1786,7 +1818,7 @@ document.getElementById('add-driver-form').addEventListener('submit', async (e) 
   let createdRecord;
   try {
     const created = await apiRequest('/drivers', 'POST', payload);
-    const serverId = Number(created?.id);
+    const serverId = Number(created?.driver?.id ?? created?.id);
     const validId =
       Number.isInteger(serverId) && serverId >= 3 && serverId < 1_000_000_000
         ? serverId
@@ -2032,7 +2064,9 @@ document.getElementById('generate-report-form')?.addEventListener('submit', (e) 
 
   const savedUser = JSON.parse(localStorage.getItem('user') || 'null');
   const dispatcherName =
-    savedUser?.fullName || [savedUser?.surname, savedUser?.name].filter(Boolean).join(' ') || 'Диспетчер зміни';
+    savedUser?.fullName ||
+    [savedUser?.surname, savedUser?.name].filter(Boolean).join(' ') ||
+    'Диспетчер зміни';
 
   const reportMetaMap = {
     driver_shift: {
@@ -2040,7 +2074,9 @@ document.getElementById('generate-report-form')?.addEventListener('submit', (e) 
         ? `Звіт роботи водія за зміну — ${selectedDriver.fullName}`
         : 'Звіт роботи водія за зміну',
       typeLabel: 'робота водія за зміну',
-      subjectLabel: selectedDriver ? `${selectedDriver.fullName} (${selectedDriver.carNumber || ''})` : 'Усі водії',
+      subjectLabel: selectedDriver
+        ? `${selectedDriver.fullName} (${selectedDriver.carNumber || ''})`
+        : 'Усі водії',
       format: 'pdf',
       formatLabel: 'PDF',
     },
@@ -2049,7 +2085,9 @@ document.getElementById('generate-report-form')?.addEventListener('submit', (e) 
         ? `Звіт роботи водія за місяць — ${selectedDriver.fullName}`
         : 'Звіт роботи водія за місяць',
       typeLabel: 'робота водія за місяць',
-      subjectLabel: selectedDriver ? `${selectedDriver.fullName} (${selectedDriver.carNumber || ''})` : 'Усі водії',
+      subjectLabel: selectedDriver
+        ? `${selectedDriver.fullName} (${selectedDriver.carNumber || ''})`
+        : 'Усі водії',
       format: 'xlsx',
       formatLabel: 'Excel',
     },
@@ -2134,31 +2172,99 @@ function bindProfileCityChange() {
   document.getElementById('profile-btn')?.addEventListener('click', () => {
     setTimeout(() => {
       const cityEl = document.getElementById('profile-city');
-      if (!cityEl || cityEl.dataset.cityEditBound === '1') return;
-      cityEl.dataset.cityEditBound = '1';
-      cityEl.style.cursor = 'pointer';
-      cityEl.title = 'Натисніть, щоб змінити місто';
+      if (!cityEl) return;
 
-      cityEl.addEventListener('click', async (e) => {
-        e.stopPropagation();
-        const savedUser = JSON.parse(localStorage.getItem('user') || '{}');
-        const currentCity = cityEl.textContent.trim() || 'Київ';
-        const nextCity = window.prompt('Вкажіть місто для роботи карти та пошуку адрес:', currentCity);
-        if (!nextCity || !nextCity.trim()) return;
+      const parentRow = cityEl.parentElement;
+      if (!parentRow) return;
 
-        const cleanCity = nextCity.trim();
-        cityEl.textContent = cleanCity;
+      const savedUser = JSON.parse(localStorage.getItem('user') || '{}');
+      const currentCity = savedUser?.city || cityEl.textContent.trim() || 'Київ';
 
-        const updatedUser = { ...savedUser, city: cleanCity };
-        localStorage.setItem('user', JSON.stringify(updatedUser));
-        renderDispatcherProfileCard(updatedUser);
+      parentRow.style.flexDirection = 'column';
+      parentRow.style.alignItems = 'stretch';
+      parentRow.style.position = 'relative';
+
+      if (document.getElementById('profile-city-input')) {
+        document.getElementById('profile-city-input').value = currentCity;
+        return;
+      }
+
+      cityEl.innerHTML = `
+        <input
+          type="text"
+          id="profile-city-input"
+          value="${currentCity.replace(/"/g, '&quot;')}"
+          placeholder="Введіть місто України..."
+          autocomplete="off"
+          style="width: 100%; padding: 8px 12px; border-radius: 12px; border: 1px solid #d1d5db; font-size: 13px;"
+        />
+        <div id="profile-city-suggestions" class="suggestions-dropdown hidden" style="left: 0; top: calc(100% + 4px);"></div>
+      `;
+
+      const inputEl = document.getElementById('profile-city-input');
+      const sugBox = document.getElementById('profile-city-suggestions');
+      let timer = null;
+
+      async function applyCityValue(cityName) {
+        const cleanCity = String(cityName || '').trim();
+        if (!cleanCity) return;
+        inputEl.value = cleanCity;
+        sugBox?.classList.add('hidden');
+
+        const updated = { ...JSON.parse(localStorage.getItem('user') || '{}'), city: cleanCity };
+        localStorage.setItem('user', JSON.stringify(updated));
         await centerMapOnCity(cleanCity);
 
         try {
           await apiRequest('/auth/profile', 'PATCH', { city: cleanCity });
         } catch {
-          // Місто вже збережено локально
+          // Локально збережено
         }
+      }
+
+      inputEl?.addEventListener('input', () => {
+        const q = inputEl.value.trim();
+        clearTimeout(timer);
+        if (q.length < 2) {
+          sugBox?.classList.add('hidden');
+          return;
+        }
+        timer = setTimeout(async () => {
+          try {
+            const items = await searchLocalAddresses(`${q}, Україна`);
+            if (!items.length) {
+              sugBox?.classList.add('hidden');
+              return;
+            }
+            sugBox.innerHTML = items
+              .slice(0, 6)
+              .map((it) => {
+                const shortCity = (it.label || '').split(',')[0].trim();
+                return `<div class="suggestion-item" data-city="${shortCity.replace(/"/g, '&quot;')}">${it.label}</div>`;
+              })
+              .join('');
+            sugBox.classList.remove('hidden');
+          } catch {
+            sugBox?.classList.add('hidden');
+          }
+        }, 250);
+      });
+
+      sugBox?.addEventListener('click', async (e) => {
+        const item = e.target.closest('.suggestion-item');
+        if (!item) return;
+        await applyCityValue(item.dataset.city);
+      });
+
+      inputEl?.addEventListener('keydown', async (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          await applyCityValue(inputEl.value);
+        }
+      });
+
+      inputEl?.addEventListener('change', async () => {
+        await applyCityValue(inputEl.value);
       });
     }, 0);
   });
@@ -2196,6 +2302,36 @@ document.body.addEventListener('click', async (e) => {
 
   showAlert('ПОСИЛАННЯ OWNTRACKS', '');
 
+  const modalBox = document.getElementById('alert-modal');
+  const confirmBtn = modalBox?.querySelector('.btn-primary');
+  if (confirmBtn && !isDemoDriverId(clickedId)) {
+    let sendLinkBtn = document.getElementById('send-owntracks-sms-btn');
+    if (!sendLinkBtn) {
+      sendLinkBtn = document.createElement('button');
+      sendLinkBtn.id = 'send-owntracks-sms-btn';
+      sendLinkBtn.type = 'button';
+      sendLinkBtn.className = 'btn-secondary';
+      sendLinkBtn.style.marginLeft = '8px';
+      sendLinkBtn.textContent = 'НАДІСЛАТИ ПОСИЛАННЯ';
+      confirmBtn.insertAdjacentElement('afterend', sendLinkBtn);
+    }
+    sendLinkBtn.classList.remove('hidden');
+    sendLinkBtn.onclick = async () => {
+      try {
+        await apiRequest('/sms/send-order', 'POST', {
+          driverId: clickedId,
+          customText: `Посилання для геолокації OwnTracks: ${fullOwnTracksUrl}`,
+        });
+        showAlert(
+          'НАДІСЛАНО',
+          `Посилання OwnTracks надіслано водію ${enriched.fullName} на ${enriched.phone}.`
+        );
+      } catch (err) {
+        showAlert('ПОМИЛКА ВІДПРАВКИ', err.message);
+      }
+    };
+  }
+
   const alertMsgEl = document.getElementById('alert-message');
   if (alertMsgEl) {
     alertMsgEl.style.wordBreak = 'break-word';
@@ -2211,6 +2347,35 @@ document.body.addEventListener('click', async (e) => {
     }
   }
 });
+
+function isDemoAllowedForCurrentUser() {
+  const u = JSON.parse(localStorage.getItem('user') || 'null');
+  return String(u?.email || '').trim().toLowerCase() === 'krisrina.kostenko@gmail.com';
+}
+
+function bindAutoPhonePrefix() {
+  const phoneInputs = document.querySelectorAll('input[type="tel"], input[id*="phone"]');
+  phoneInputs.forEach((input) => {
+    if (input.dataset.phone380Bound === '1') return;
+    input.dataset.phone380Bound = '1';
+
+    input.addEventListener('focus', () => {
+      if (!input.value.trim()) {
+        input.value = '+380';
+      }
+    });
+
+    input.addEventListener('input', () => {
+      let digits = input.value.replace(/\D/g, '');
+      if (!digits.startsWith('380')) {
+        digits = '380' + digits.replace(/^380?/, '');
+      }
+      input.value = '+' + digits.slice(0, 12);
+    });
+  });
+}
+
+bindAutoPhonePrefix();
 
 const savedUser = localStorage.getItem('user');
 if (savedUser) {

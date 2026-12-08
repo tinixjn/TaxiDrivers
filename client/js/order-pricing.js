@@ -5,11 +5,50 @@ import {
   searchLocalAddresses,
 } from './map-order-interactive.js';
 
-const TARIFF_COEFFICIENTS = {
+const TARIFF_COEFFICIENTS_STORAGE_KEY = 'taxi_tariff_coefficients_v1';
+
+const DEFAULT_TARIFF_COEFFICIENTS = {
   economy: { base: 40, perKm: 11, perOrder: 5 },
   standard: { base: 55, perKm: 15, perOrder: 8 },
   business: { base: 85, perKm: 22, perOrder: 12 },
 };
+
+export function getTariffCoefficients() {
+  try {
+    const raw = localStorage.getItem(TARIFF_COEFFICIENTS_STORAGE_KEY);
+    if (!raw) return structuredClone(DEFAULT_TARIFF_COEFFICIENTS);
+    const parsed = JSON.parse(raw);
+    return {
+      economy: { ...DEFAULT_TARIFF_COEFFICIENTS.economy, ...(parsed?.economy || {}) },
+      standard: { ...DEFAULT_TARIFF_COEFFICIENTS.standard, ...(parsed?.standard || {}) },
+      business: { ...DEFAULT_TARIFF_COEFFICIENTS.business, ...(parsed?.business || {}) },
+    };
+  } catch {
+    return structuredClone(DEFAULT_TARIFF_COEFFICIENTS);
+  }
+}
+
+export function saveTariffCoefficients(nextCoefs) {
+  const normalized = {
+    economy: {
+      base: Number(nextCoefs?.economy?.base ?? DEFAULT_TARIFF_COEFFICIENTS.economy.base),
+      perKm: Number(nextCoefs?.economy?.perKm ?? DEFAULT_TARIFF_COEFFICIENTS.economy.perKm),
+      perOrder: Number(nextCoefs?.economy?.perOrder ?? DEFAULT_TARIFF_COEFFICIENTS.economy.perOrder),
+    },
+    standard: {
+      base: Number(nextCoefs?.standard?.base ?? DEFAULT_TARIFF_COEFFICIENTS.standard.base),
+      perKm: Number(nextCoefs?.standard?.perKm ?? DEFAULT_TARIFF_COEFFICIENTS.standard.perKm),
+      perOrder: Number(nextCoefs?.standard?.perOrder ?? DEFAULT_TARIFF_COEFFICIENTS.standard.perOrder),
+    },
+    business: {
+      base: Number(nextCoefs?.business?.base ?? DEFAULT_TARIFF_COEFFICIENTS.business.base),
+      perKm: Number(nextCoefs?.business?.perKm ?? DEFAULT_TARIFF_COEFFICIENTS.business.perKm),
+      perOrder: Number(nextCoefs?.business?.perOrder ?? DEFAULT_TARIFF_COEFFICIENTS.business.perOrder),
+    },
+  };
+  localStorage.setItem(TARIFF_COEFFICIENTS_STORAGE_KEY, JSON.stringify(normalized));
+  return normalized;
+}
 
 let pickupCoords = null;
 let dropoffCoords = null;

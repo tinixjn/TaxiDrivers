@@ -8,12 +8,13 @@ const MAX_WAIT_BEFORE_NO_SHOW_MS = 3 * 60 * 1000;
 exports.sendOrderSmsToDriver = async (req, res) => {
   try {
     const { orderId, driverId, customText } = req.body || {};
-    const order = await Order.findByPk(orderId);
-    if (!order) {
+    const order = orderId ? await Order.findByPk(orderId) : null;
+
+    if (orderId && !order && !customText) {
       return res.status(404).json({ message: 'Замовлення не знайдено' });
     }
 
-    const targetDriverId = driverId || order.driverId;
+    const targetDriverId = driverId || order?.driverId;
     const driver = targetDriverId ? await Driver.findByPk(targetDriverId) : null;
     if (!driver || !driver.phone) {
       return res.status(400).json({ message: 'У водія не вказано номер телефону' });
@@ -21,7 +22,9 @@ exports.sendOrderSmsToDriver = async (req, res) => {
 
     const text =
       customText ||
-      `Замовлення #${order.id}: ${order.pickupAddress} -> ${order.dropoffAddress}, ${order.price} грн. Відповідь: "+" або "-"`;
+      (order
+        ? `Замовлення #${order.id}: ${order.pickupAddress} -> ${order.dropoffAddress}, ${order.price} грн. Відповідь: "+" або "-"`
+        : '');
 
     const result = await sendSms(driver.phone, text);
     return res.json({

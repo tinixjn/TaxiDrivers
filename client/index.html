@@ -13,44 +13,6 @@
   <link rel="stylesheet" href="./css/dashboard.css">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
-    .chat-recipient-bar {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      margin-bottom: 8px;
-      font-size: 12px;
-    }
-    .chat-target-btn {
-      padding: 4px 10px;
-      border-radius: 12px;
-      border: 1px solid #4a3b7a;
-      background: #fff;
-      color: #2b214d;
-      font-size: 12px;
-      cursor: pointer;
-    }
-    .chat-target-btn.active {
-      background: #2b214d;
-      color: #fff;
-    }
-    .chat-quick-templates {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-bottom: 8px;
-    }
-    .quick-msg-btn {
-      padding: 4px 8px;
-      border-radius: 8px;
-      border: 1px solid #d4cde8;
-      background: #f6f4fb;
-      color: #2b214d;
-      font-size: 11px;
-      cursor: pointer;
-    }
-    .quick-msg-btn:hover {
-      background: #ebe6f7;
-    }
     #order-details-actions {
       display: flex;
       flex-wrap: wrap;
@@ -115,22 +77,59 @@
             <input type="text" id="reg-name" placeholder="ІМ'Я" required>
           </div>
           <div class="input-row">
-            <input type="tel" id="reg-phone" placeholder="НОМЕР ТЕЛЕФОНУ">
+            <input type="tel" id="reg-phone" placeholder="НОМЕР ТЕЛЕФОНУ" pattern="^\+380\d{9}$" required>
             <select id="reg-role" required>
-              <option value="" disabled selected>РОЛЬ</option>
-              <option value="dispatcher">Диспетчер</option>
+              <option value="dispatcher" selected>Диспетчер</option>
               <option value="admin">Адміністратор</option>
             </select>
           </div>
-          <input type="text" id="reg-login" placeholder="ЛОГІН">
+          <input type="text" id="reg-login" placeholder="ЛОГІН" required>
           <input type="email" id="reg-email" placeholder="EMAIL" required>
           <input type="password" id="reg-password" placeholder="ПАРОЛЬ" required>
-          <input type="password" id="reg-confirm-password" placeholder="Підтвердження пароля" required>
+          <input type="password" id="reg-confirm-password" placeholder="ПІДТВЕРДЖЕННЯ ПАРОЛЯ" required>
         </div>
         <button type="submit" class="btn-auth-submit btn-register-wide">ЗАРЕЄСТРУВАТИСЬ</button>
         <p class="switch-auth">Вже є акаунт? <a href="#" id="show-login">Увійти</a></p>
       </form>
     </div>
+  </div>
+
+  <div id="admin-screen" class="screen hidden" style="padding: 24px; max-width: 720px; margin: 0 auto;">
+    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+      <h2 style="margin: 0;">ПАНЕЛЬ АДМІНІСТРАТОРА — КОЕФІЦІЄНТИ ТАРИФІВ</h2>
+      <button type="button" id="admin-logout-btn" class="btn-secondary">ВИЙТИ</button>
+    </div>
+
+    <form id="admin-coefficients-form" style="display: grid; gap: 16px;">
+      <div style="border: 1px solid #d1d5db; border-radius: 12px; padding: 14px;">
+        <strong>ECONOMY</strong>
+        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 8px;">
+          <label>База (грн): <input type="number" step="0.1" id="coef-economy-base" required style="width: 100%;"></label>
+          <label>За км (грн): <input type="number" step="0.1" id="coef-economy-perKm" required style="width: 100%;"></label>
+          <label>За активне замовлення: <input type="number" step="0.1" id="coef-economy-perOrder" required style="width: 100%;"></label>
+        </div>
+      </div>
+
+      <div style="border: 1px solid #d1d5db; border-radius: 12px; padding: 14px;">
+        <strong>STANDARD</strong>
+        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 8px;">
+          <label>База (грн): <input type="number" step="0.1" id="coef-standard-base" required style="width: 100%;"></label>
+          <label>За км (грн): <input type="number" step="0.1" id="coef-standard-perKm" required style="width: 100%;"></label>
+          <label>За активне замовлення: <input type="number" step="0.1" id="coef-standard-perOrder" required style="width: 100%;"></label>
+        </div>
+      </div>
+
+      <div style="border: 1px solid #d1d5db; border-radius: 12px; padding: 14px;">
+        <strong>BUSINESS</strong>
+        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 8px;">
+          <label>База (грн): <input type="number" step="0.1" id="coef-business-base" required style="width: 100%;"></label>
+          <label>За км (грн): <input type="number" step="0.1" id="coef-business-perKm" required style="width: 100%;"></label>
+          <label>За активне замовлення: <input type="number" step="0.1" id="coef-business-perOrder" required style="width: 100%;"></label>
+        </div>
+      </div>
+
+      <button type="submit" class="btn-primary">ЗБЕРЕГТИ КОЕФІЦІЄНТИ</button>
+    </form>
   </div>
 
   <!-- Головний інтерфейс диспетчера -->
@@ -209,11 +208,29 @@
 
       <!-- Вкладка 2: Заявки (за макетом Рис. 4.9) -->
       <section id="orders-tab" class="tab-content">
-        <div class="orders-filters-bar">
-          <button class="filter-btn active" data-status="all">ВСІ</button>
-          <button class="filter-btn" data-status="active">ВИКОНУЮТЬСЯ</button>
-          <button class="filter-btn" data-status="completed">ЗАВЕРШЕНІ</button>
-          <button class="filter-btn" data-status="cancelled">СКАСОВАНІ</button>
+      <div class="orders-filters-toolbar">
+          <div class="orders-status-filters">
+            <button type="button" class="filter-btn active" data-status="all">ВСІ</button>
+            <button type="button" class="filter-btn" data-status="active">ВИКОНУЮТЬСЯ</button>
+            <button type="button" class="filter-btn" data-status="completed">ЗАВЕРШЕНІ</button>
+            <button type="button" class="filter-btn" data-status="cancelled">СКАСОВАНІ</button>
+          </div>
+
+          <div class="orders-date-filter">
+            <div class="orders-date-group">
+              <span class="orders-date-label">З:</span>
+              <input type="date" id="order-date-from" class="orders-date-input" />
+            </div>
+
+            <div class="orders-date-group">
+              <span class="orders-date-label">По:</span>
+              <input type="date" id="order-date-to" class="orders-date-input" />
+            </div>
+
+            <button type="button" id="reset-order-date-filter-btn" class="reset-period-btn">
+              СКИНУТИ ПЕРІОД
+            </button>
+          </div>
         </div>
         <div id="orders-list" class="orders-capsule-list"></div>
       </section>
@@ -392,8 +409,6 @@
             <label for="driver-shift-status">Стан зміни</label>
             <select id="driver-shift-status">
               <option value="on_shift">На зміні</option>
-              <option value="available" selected>Вільний</option>
-              <option value="busy">Виконує</option>
               <option value="off_today">Сьогодні не працює</option>
             </select>
           </div>
@@ -460,8 +475,6 @@
             <label for="edit-driver-shift-status">Стан зміни</label>
             <select id="edit-driver-shift-status">
               <option value="on_shift">На зміні</option>
-              <option value="available">Вільний</option>
-              <option value="busy">Виконує</option>
               <option value="off_today">Сьогодні не працює</option>
             </select>
           </div>
@@ -502,29 +515,6 @@
       <button type="button" class="modal-close-x close-modal" title="Закрити">✕</button>
       <h3 id="details-order-title">ЗАМОВЛЕННЯ #</h3>
       <div id="order-details-body" class="order-details-body"></div>
-
-      <div id="order-chat-box" class="order-chat-box">
-        <div class="order-chat-header">Чат із водієм / пасажиром</div>
-
-        <div class="chat-recipient-bar">
-          <span>Кому:</span>
-          <button type="button" class="chat-target-btn active" data-target="Водію">Водію</button>
-          <button type="button" class="chat-target-btn" data-target="Клієнту">Клієнту</button>
-        </div>
-
-        <div class="chat-quick-templates">
-          <button type="button" class="quick-msg-btn" data-template="order_info">Деталі → Водію</button>
-          <button type="button" class="quick-msg-btn" data-template="driver_info">Дані авто → Клієнту</button>
-          <button type="button" class="quick-msg-btn" data-template="arrived">На місці → Клієнту</button>
-          <button type="button" class="quick-msg-btn" data-template="completed">Завершено → Клієнту</button>
-        </div>
-
-        <div id="order-chat-messages" class="order-chat-messages"></div>
-        <div class="order-chat-controls">
-          <input type="text" id="order-chat-input" placeholder="Написати повідомлення...">
-          <button type="button" id="send-order-chat-btn" class="btn-primary">НАДІСЛАТИ</button>
-        </div>
-      </div>
 
       <div id="order-details-actions" class="modal-buttons"></div>
     </div>

@@ -18,31 +18,19 @@ let candidatePool = [];
 let candidatePoolIndex = 0;
 let currentCandidateDriver = null;
 let rejectedDriverIds = [];
-let activeChatOrderId = null;
 let focusedOrderId = null;
 let reopenMatchModalAfterAlert = false;
-const chatMessagesByOrder = {};
 
 const orderRunStates = new Map();
 const trackingTimersByOrder = new Map();
 let onDataChangedCallback = null;
 let onDriverReplyCallback = null;
 const notifiedPickupArrivalOrders = new Set();
+const notifiedBoardedOrders = new Set();
 const notifiedTripCompleteOrders = new Set();
 
 export function setDriverReplyHandler(handler) {
   onDriverReplyCallback = typeof handler === 'function' ? handler : null;
-}
-
-export function pushOrderChatMessage(orderId, sender, text) {
-  if (orderId == null) return;
-  const id = Number(orderId);
-  const time = new Date().toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
-  chatMessagesByOrder[id] = chatMessagesByOrder[id] || [];
-  chatMessagesByOrder[id].push({ sender, text, time });
-  if (Number(activeChatOrderId) === id) {
-    renderChatMessages();
-  }
 }
 
 function calcDistanceMeters(lat1, lng1, lat2, lng2) {
@@ -50,7 +38,12 @@ function calcDistanceMeters(lat1, lng1, lat2, lng2) {
   const aLng = Number(lng1);
   const bLat = Number(lat2);
   const bLng = Number(lng2);
-  if (!Number.isFinite(aLat) || !Number.isFinite(aLng) || !Number.isFinite(bLat) || !Number.isFinite(bLng)) {
+  if (
+    !Number.isFinite(aLat) ||
+    !Number.isFinite(aLng) ||
+    !Number.isFinite(bLat) ||
+    !Number.isFinite(bLng)
+  ) {
     return Infinity;
   }
   const toRad = (deg) => (deg * Math.PI) / 180;
@@ -249,7 +242,6 @@ export async function openDriverMatchModal(orderResponse, drivers = [], excluded
     (c) => !excludedSet.has(Number(c?.driver?.id))
   );
 
-  // Якщо список кандидатів порожній (наприклад після відмови водія "-"), добираємо вільних водіїв
   if (rankedPool.length === 0 && order && Array.isArray(drivers) && drivers.length > 0) {
     const pLat = Number(order.pickupLat);
     const pLng = Number(order.pickupLng);
@@ -257,7 +249,8 @@ export async function openDriverMatchModal(orderResponse, drivers = [], excluded
       .filter((drv) => {
         const id = Number(drv.id);
         if (excludedSet.has(id)) return false;
-        const onShift = drv.onShift === true || drv.shiftStatus === 'available' || drv.status === 'available';
+        const onShift =
+          drv.onShift === true || drv.shiftStatus === 'available' || drv.status === 'available';
         return onShift && Number.isFinite(Number(drv.lat)) && Number.isFinite(Number(drv.lng));
       })
       .map((drv) => {
@@ -303,27 +296,6 @@ export async function openDriverMatchModal(orderResponse, drivers = [], excluded
   renderMatchedDriverModal();
 }
 
-export function setActiveChatOrder(orderId) {
-  activeChatOrderId = orderId;
-  renderChatMessages();
-}
-
-function renderChatMessages() {
-  const box = document.getElementById('order-chat-messages');
-  if (!box || activeChatOrderId === null) return;
-
-  const list = chatMessagesByOrder[activeChatOrderId] || [];
-  if (!list.length) {
-    box.innerHTML = `<div style="color:#6b7280;">Історія повідомлень для замовлення #${activeChatOrderId} порожня.</div>`;
-    return;
-  }
-
-  box.innerHTML = list
-    .map((m) => `<div><strong>${m.sender}:</strong> ${m.text} <span style="color:#9ca3af;">(${m.time})</span></div>`)
-    .join('');
-  box.scrollTop = box.scrollHeight;
-}
-
 async function resolveDropoffCoords(order) {
   let dLat = Number(order.dropoffLat);
   let dLng = Number(order.dropoffLng);
@@ -354,6 +326,7 @@ export async function completeOrderAutomaticallyByGps(orderId) {
   stopDriverTracking(id);
   orderRunStates.delete(id);
   notifiedPickupArrivalOrders.delete(id);
+  notifiedBoardedOrders.delete(id);
 
   try {
     await apiRequest(`/orders/${id}`, 'PATCH', { status: 'completed' });
@@ -372,19 +345,13 @@ export async function completeOrderAutomaticallyByGps(orderId) {
     }
   }
 
-  pushOrderChatMessage(
-    id,
-    'Система',
-    'Автомобіль прибув у точку призначення за геолокацією. Поїздку завершено автоматично.'
-  );
-
   if (onDataChangedCallback) {
     await onDataChangedCallback();
   }
 
   showAlert(
-    'ПОЇЗДКУ ЗАВЕРШЕНО',
-    `Автомобіль прибув у кінцеву точку за геолокацією. Замовлення #${id} завершено автоматично.`
+    'КІНЦЕВА ТОЧКА',
+    `Водій прибув у кінцеву точку за замовленням #${id}. Поїздку завершено автоматично.`
   );
 }
 
@@ -402,7 +369,10 @@ export async function startDriverTracking(order, driver, onTick) {
   if (!state) {
     const startLat = Number(driver.lat) || pLat;
     const startLng = Number(driver.lng) || pLng;
-    const route = await fetchOptimalRoadRoute({ lat: startLat, lng: startLng }, { lat: pLat, lng: pLng });
+    const route = await fetchOptimalRoadRoute(
+      { lat: startLat, lng: startLng },
+      { lat: pLat, lng: pLng }
+    );
     const traffic = await analyzeTrafficFactor({
       lat: pLat,
       lng: pLng,
@@ -503,35 +473,16 @@ export async function startDriverTracking(order, driver, onTick) {
       }
     }
 
-    if (
-      currentState.phase === 'to_pickup' &&
-      remainingMinutes <= 3 &&
-      !notifiedPickupArrivalOrders.has(orderId)
-    ) {
-      notifiedPickupArrivalOrders.add(orderId);
-      pushOrderChatMessage(
-        orderId,
-        'Система',
-        `Водій ${driver.fullName} буде за ~${Math.max(1, Math.ceil(remainingMinutes))} хв (${currentState.traffic.label}).`
-      );
-      if (isFocused) {
+    // Прибуття на початкову точку подачі
+    if (currentState.phase === 'to_pickup' && nextStep >= totalSteps) {
+      if (!notifiedPickupArrivalOrders.has(orderId)) {
+        notifiedPickupArrivalOrders.add(orderId);
         showAlert(
-          'СПОВІЩЕННЯ ПАСАЖИРУ',
-          `Водій ${driver.fullName} наближається до точки подачі (~${Math.max(1, Math.ceil(remainingMinutes))} хв).`
+          'ВОДІЙ НА ТОЧЦІ ПОДАЧІ',
+          `Водій ${driver.fullName} прибув на точку (${order.pickupAddress}). Повідомте клієнта.`
         );
       }
-    }
 
-    // Перевірка досягнення точки призначення за геолокацією (у фазі "to_dropoff")
-    if (currentState.phase === 'to_dropoff') {
-      const distToDropoffM = calcDistanceMeters(curLat, curLng, targetLat, targetLng);
-      if (distToDropoffM <= 80 || nextStep >= totalSteps) {
-        await completeOrderAutomaticallyByGps(orderId);
-        return;
-      }
-    }
-
-    if (nextStep >= totalSteps && currentState.phase === 'to_pickup') {
       currentState.phase = 'to_dropoff';
       currentState.stage = 'passenger_on_board';
       currentState.stageLabel = 'Пасажир у авто';
@@ -564,17 +515,18 @@ export async function startDriverTracking(order, driver, onTick) {
       );
       currentState.remainingMinutes = currentState.realisticTotalMinutes;
 
-      pushOrderChatMessage(
-        orderId,
-        'Система',
-        `Пасажир у авто. Поїздка до точки призначення (~${Math.ceil(currentState.realisticTotalMinutes)} хв).`
-      );
-
-      if (isFocused) {
+      if (!notifiedBoardedOrders.has(orderId)) {
+        notifiedBoardedOrders.add(orderId);
         showAlert(
-          'ПАСАЖИР У АВТО',
-          `Водій забрав пасажира та прямує до точки призначення (~${Math.ceil(currentState.realisticTotalMinutes)} хв).`
+          'ПАСАЖИР В АВТО',
+          `Водій ${driver.fullName} розпочав рух із точки подачі до кінцевої адреси (${order.dropoffAddress}).`
         );
+      }
+    } else if (currentState.phase === 'to_dropoff') {
+      const distToDropoffM = calcDistanceMeters(curLat, curLng, targetLat, targetLng);
+      if (distToDropoffM <= 80 || nextStep >= totalSteps) {
+        await completeOrderAutomaticallyByGps(orderId);
+        return;
       }
     }
 
@@ -584,18 +536,15 @@ export async function startDriverTracking(order, driver, onTick) {
         : `Пасажир у авто: ~${Math.max(1, Math.ceil(remainingMinutes))} хв`;
 
     if (onTick) {
-      await onTick(
-        liveDriverPayload,
-        {
-          remainingMinutes,
-          phase: currentState.phase,
-          stage: currentState.stage,
-          stageLabel: currentState.stageLabel,
-          phaseLabel,
-          traffic: currentState.traffic,
-          isFocused,
-        }
-      );
+      await onTick(liveDriverPayload, {
+        remainingMinutes,
+        phase: currentState.phase,
+        stage: currentState.stage,
+        stageLabel: currentState.stageLabel,
+        phaseLabel,
+        traffic: currentState.traffic,
+        isFocused,
+      });
     }
   }, tickIntervalMs);
 
@@ -672,8 +621,8 @@ export function initDriverDispatch(onDataChanged) {
       }
 
       showAlert(
-        'ВОДІЯ ПІДТВЕРДЖЕНО',
-        `Призначено ${confirmedDriver.fullName}. Деталі замовлення #${orderId} надіслано водію.`
+        'ДЕТАЛІ НАДІСЛАНО ВОДІЮ',
+        `Деталі замовлення #${orderId} автоматично надіслано водію ${confirmedDriver.fullName}. Очікуйте відповідь "+" або "-".`
       );
     } catch (err) {
       closeAllModals();
@@ -748,29 +697,5 @@ export function initDriverDispatch(onDataChanged) {
       'ПОМИЛКА ПОШУКУ',
       'На жаль, вільних автомобілів у вибраному радіусі не знайдено. Спробуйте розширити пошук або змінити тариф.'
     );
-  });
-
-  document.getElementById('send-order-chat-btn')?.addEventListener('click', async () => {
-    const input = document.getElementById('order-chat-input');
-    const text = input?.value.trim();
-    if (!text || activeChatOrderId === null) return;
-
-    const time = new Date().toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
-    if (!chatMessagesByOrder[activeChatOrderId]) {
-      chatMessagesByOrder[activeChatOrderId] = [];
-    }
-    chatMessagesByOrder[activeChatOrderId].push({
-      sender: 'Диспетчер',
-      text,
-      time,
-    });
-    input.value = '';
-    renderChatMessages();
-
-    try {
-      await apiRequest(`/orders/${activeChatOrderId}/messages`, 'POST', { text });
-    } catch {
-      // Локальне повідомлення збережено
-    }
   });
 }

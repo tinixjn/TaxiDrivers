@@ -16,6 +16,53 @@ export function isDemoDriverId(driverId) {
   return id === 1 || id === 2;
 }
 
+export async function resetStaleDemoDriversStatus(drivers = [], activeOrders = []) {
+  const activeDriverIds = new Set(
+    (Array.isArray(activeOrders) ? activeOrders : [])
+      .filter((o) => o && o.status === 'active' && o.driverId)
+      .map((o) => Number(o.driverId))
+  );
+
+  const list = Array.isArray(drivers) ? drivers : [];
+  let changed = false;
+
+  const updated = await Promise.all(
+    list.map(async (drv) => {
+      if (!isDemoDriverId(drv?.id)) return drv;
+
+      const id = Number(drv.id);
+      if (activeDriverIds.has(id)) return drv;
+
+      const isStuckBusy =
+        drv.status === 'busy' ||
+        drv.status === 'on_order' ||
+        drv.shiftStatus === 'busy';
+
+      if (!isStuckBusy) return drv;
+
+      changed = true;
+      const payload = {
+        status: 'available',
+        shiftStatus: 'available',
+        onShift: true,
+      };
+
+      try {
+        await apiRequest(`/drivers/${id}`, 'PATCH', payload);
+      } catch {
+        // Продовжуємо локально, якщо запит тимчасово не пройшов
+      }
+
+      return {
+        ...drv,
+        ...payload,
+      };
+    })
+  );
+
+  return { updated, changed };
+}
+
 export async function resolveDispatcherCityCenter(cityName) {
   const clean = String(cityName || '').trim().toLowerCase();
   if (clean) {
@@ -92,6 +139,7 @@ export function generateDemoDriverCoords(driver, cityCenter = CITY_CENTERS['кр
 export function startDemoDriversLiveLoop({
   getDrivers,
   getCityCenter,
+  getActiveOrders = () => [],
   onTick,
   intervalMs = 4000,
 }) {
@@ -100,14 +148,27 @@ export function startDemoDriversLiveLoop({
   const tick = async () => {
     stepIndex += 1;
     const center = await getCityCenter();
-    const drivers = getDrivers();
-    let changed = false;
+    let drivers = getDrivers();
+
+    const resetResult = await resetStaleDemoDriversStatus(drivers, getActiveOrders());
+    if (resetResult.changed) {
+      drivers = resetResult.updated;
+    }
+
+    let changed = resetResult.changed;
 
     const updatedDrivers = await Promise.all(
       drivers.map(async (drv) => {
         if (!isDemoDriverId(drv.id)) return drv;
 
+        const activeDriverIds = new Set(
+          (Array.isArray(getActiveOrders()) ? getActiveOrders() : [])
+            .filter((o) => o && o.status === 'active' && o.driverId)
+            .map((o) => Number(o.driverId))
+        );
+
         const isBusy =
+          activeDriverIds.has(Number(drv.id)) ||
           drv.status === 'busy' ||
           drv.status === 'on_order' ||
           drv.shiftStatus === 'busy';
@@ -129,6 +190,9 @@ export function startDemoDriversLiveLoop({
 
         return {
           ...drv,
+          status: 'available',
+          shiftStatus: 'available',
+          onShift: true,
           lat: coords.lat,
           lng: coords.lng,
           locationSource: 'demo',
@@ -144,6 +208,26 @@ export function startDemoDriversLiveLoop({
   tick();
   const timerId = setInterval(tick, intervalMs);
   return () => clearInterval(timerId);
+}
+
+export async function setDemoDriverStatus(driverId, status = 'available') {
+  if (!isDemoDriverId(driverId)) return null;
+
+  const isOffline = status === 'offline';
+  const isBusy = status === 'busy';
+  const payload = {
+    status: isOffline ? 'offline' : isBusy ? 'busy' : 'available',
+    shiftStatus: isOffline ? 'off_today' : isBusy ? 'busy' : 'available',
+    onShift: !isOffline,
+  };
+
+  try {
+    await apiRequest(`/drivers/${driverId}`, 'PATCH', payload);
+  } catch {
+    // Продовжуємо локально
+  }
+
+  return payload;
 }
 
 export async function startDemoOrderSimulation(order, driver, onTick, hooks = {}) {

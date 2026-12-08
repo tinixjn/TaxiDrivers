@@ -1494,7 +1494,8 @@
   position: absolute;
   top: calc(100% + 10px);
   right: 0;
-  width: 260px;
+  width: 340px;
+  max-width: calc(100vw - 32px);
   background: #ffffff;
   border: 1px solid #e5e7eb;
   border-radius: 20px;
@@ -1592,11 +1593,11 @@
 }
 
 .driver-card-actions .connect-driver-gps-btn {
-  flex: 0 1 auto;
-  width: auto;
-  min-width: 0;
-  padding: 8px 12px;
+  border-radius: 999px;
+  padding: 7px 14px;
   font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
   white-space: nowrap;
 }
 
@@ -1618,4 +1619,132 @@
 
 .quick-msg-btn.hidden {
   display: none !important;
+}
+
+.orders-filters-bar .filter-btn.active,
+.filter-btn.active,
+.driver-status-btn.active,
+.report-filter-btn.active {
+  background-color: #ede9fe;
+  color: #4c1d95;
+  border-color: #c4b5fd;
+  box-shadow: 0 5px 14px rgba(109, 40, 217, 0.16);
+}
+
+#admin-screen {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 32px 40px !important;
+  box-sizing: border-box;
+}
+
+#admin-screen .admin-header,
+#admin-screen .admin-top-bar {
+  position: static !important;
+  width: 100%;
+  max-width: 960px;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+#admin-logout-btn {
+  position: static !important;
+  top: auto !important;
+  left: auto !important;
+  right: auto !important;
+  margin-left: auto !important;
+  flex-shrink: 0;
+}
+
+.orders-date-filter {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 12px 0 16px;
+}
+
+.orders-date-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.orders-date-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: #374151;
+}
+
+.orders-date-input {
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid #e5e7eb;
+  background-color: #ffffff;
+  color: #1f2937;
+  font-size: 13px;
+  font-family: inherit;
+  box-shadow: 0 2px 6px rgba(17, 24, 39, 0.04);
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.orders-date-input:focus {
+  border-color: #4b2382;
+  box-shadow: 0 0 0 3px rgba(75, 35, 130, 0.12);
+}
+
+.reset-period-btn {
+  height: 40px;
+  padding: 0 20px;
+  border: none;
+  border-radius: 999px;
+  background-color: #4b2382;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(75, 35, 130, 0.18);
+  transition: background-color 0.2s ease, transform 0.15s ease;
+}
+
+.reset-period-btn:hover {
+  background-color: #3b1969;
+}
+
+.reset-period-btn:active {
+  transform: scale(0.98);
+}
+
+.orders-filters-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.orders-status-filters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.orders-date-filter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0;
+  margin-left: auto;
 }

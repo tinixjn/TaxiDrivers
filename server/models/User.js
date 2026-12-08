@@ -27,6 +27,11 @@ const User = sequelize.define('User', {
     type: DataTypes.ENUM('dispatcher', 'admin'),
     defaultValue: 'dispatcher',
   },
+  city: {
+    type: DataTypes.STRING,
+    allowNull: true,
+    defaultValue: 'Київ',
+  },
 });
 
 module.exports = User;
