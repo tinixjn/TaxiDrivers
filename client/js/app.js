@@ -1037,12 +1037,7 @@ function getFilteredOrders() {
     return true;
   });
 
-  return [...filtered].sort((a, b) => {
-    const prioA = ORDER_STATUS_SORT_PRIORITY[String(a?.status || '').toLowerCase()] ?? 99;
-    const prioB = ORDER_STATUS_SORT_PRIORITY[String(b?.status || '').toLowerCase()] ?? 99;
-    if (prioA !== prioB) return prioA - prioB;
-    return Number(b?.id || 0) - Number(a?.id || 0);
-  });
+  return [...filtered].sort((a, b) => Number(a?.id || 0) - Number(b?.id || 0));
 }
 
 function applyOrdersView() {
