@@ -1037,7 +1037,7 @@ function getFilteredOrders() {
     return true;
   });
 
-  return [...filtered].sort((a, b) => Number(a?.id || 0) - Number(b?.id || 0));
+  return [...filtered].sort((a, b) => Number(b?.id || 0) - Number(a?.id || 0));
 }
 
 function applyOrdersView() {
@@ -1527,17 +1527,30 @@ document.body.addEventListener('click', (e) => {
   const order = allOrders.find((item) => Number(item.id) === orderId);
   if (!order) return;
 
+  const driverFromList =
+    allDrivers.find((d) => Number(d.id) === Number(order.driverId)) || null;
   const assignedDriver =
-    order.Driver ||
-    allDrivers.find((d) => Number(d.id) === Number(order.driverId)) ||
-    null;
+    order.Driver || driverFromList
+      ? {
+          ...driverFromList,
+          ...order.Driver,
+          phone: order.Driver?.phone || driverFromList?.phone || '',
+        }
+      : null;
 
-  const driverPhone = assignedDriver?.phone ? `, тел.: ${assignedDriver.phone}` : '';
+  const driverPhone = assignedDriver?.phone
+    ? `, тел.: ${assignedDriver.phone}`
+    : ', тел.: не вказано';
   const driverText = assignedDriver
     ? `${assignedDriver.fullName} (${assignedDriver.carModel}, ${assignedDriver.carNumber}${driverPhone})`
     : 'Не призначено';
 
-  const clientPhoneText = order.clientPhone || 'Не вказано';
+  const clientPhoneText =
+    order.clientPhone ||
+    order.passengerPhone ||
+    order.client_phone ||
+    order.phone ||
+    'Не вказано';
 
   document.getElementById('details-order-title').textContent = `ЗАМОВЛЕННЯ #${order.id}`;
   document.getElementById('order-details-body').innerHTML = `

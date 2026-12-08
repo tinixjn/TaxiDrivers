@@ -8,6 +8,10 @@ const Order = sequelize.define('Order', {
     primaryKey: true,
     autoIncrement: true,
   },
+  clientPhone: {
+    type: DataTypes.STRING,
+    allowNull: true,
+  },
   pickupAddress: {
     type: DataTypes.STRING,
     allowNull: false,

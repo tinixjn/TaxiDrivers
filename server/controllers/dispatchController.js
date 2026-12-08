@@ -107,7 +107,15 @@ exports.addDriver = async (req, res) => {
 // Створити заявку та підібрати кандидата-водія для підтвердження
 exports.createOrder = async (req, res) => {
   try {
-    const { pickupAddress, dropoffAddress, pickupLat, pickupLng, tariff, distanceKm } = req.body;
+    const {
+      clientPhone,
+      pickupAddress,
+      dropoffAddress,
+      pickupLat,
+      pickupLng,
+      tariff,
+      distanceKm,
+    } = req.body;
 
     const rates = {
       economy: { base: 45, perKm: 12 },
@@ -139,6 +147,7 @@ exports.createOrder = async (req, res) => {
     }
 
     const order = await Order.create({
+      clientPhone: clientPhone || null,
       pickupAddress,
       dropoffAddress,
       pickupLat: lat,
@@ -212,17 +221,10 @@ exports.confirmDriver = async (req, res) => {
       console.log('ConfirmDriver SMS result:', smsResult);
     }
 
-    // await driver.update({ status: 'busy' });
-    // const { sendSms } = require('../utils/smsService');
-    // if (driver.phone) {
-    //   await sendSms(
-    //     driver.phone,
-    //     `Замовлення #${order.id}: подача ${order.pickupAddress} -> ${order.dropoffAddress}, ${order.price} грн. Відповідайте "+" або "-".`
-    //   );
-    // }
-
     const updatedOrder = await Order.findByPk(id, {
-      include: [{ model: Driver, attributes: ['id', 'fullName', 'carModel', 'carNumber', 'rating'] }],
+      include: [
+        { model: Driver, attributes: ['id', 'fullName', 'phone', 'carModel', 'carNumber', 'rating'] },
+      ],
     });
 
     res.json({
@@ -311,7 +313,7 @@ exports.completeOrder = async (req, res) => {
 exports.getAllOrders = async (req, res) => {
   try {
     const orders = await Order.findAll({
-      include: [{ model: Driver, attributes: ['fullName', 'carModel', 'carNumber'] }],
+      include: [{ model: Driver, attributes: ['fullName', 'phone', 'carModel', 'carNumber'] }],
       order: [['createdAt', 'DESC']],
     });
     res.json(orders);
@@ -398,6 +400,7 @@ exports.updateDriverLocation = async (req, res) => {
     res.status(500).json({ message: 'Помилка оновлення геолокації' });
   }
 };
+
 // Отримати поточний стан трафіку для точки/маршруту
 exports.getTrafficStatus = async (req, res) => {
   try {
