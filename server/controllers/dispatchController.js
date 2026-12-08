@@ -344,6 +344,7 @@ exports.updateDriverLocation = async (req, res) => {
       lat,
       lng,
       status: nextStatus,
+      lastLocationAt: new Date(),
     });
 
     if (req.body?._type === 'location') {
