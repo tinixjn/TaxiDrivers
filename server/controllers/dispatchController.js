@@ -369,7 +369,14 @@ exports.updateDriverLocation = async (req, res) => {
       return res.status(400).json({ message: 'Некоректні координати' });
     }
 
-    const nextStatus = driver.status === 'busy' ? 'busy' : 'available';
+    const activeOrder = await Order.findOne({
+      where: {
+        driverId: driver.id,
+        status: 'active',
+      },
+    });
+
+    const nextStatus = activeOrder ? 'busy' : 'available';
 
     await driver.update({
       lat,
@@ -391,7 +398,6 @@ exports.updateDriverLocation = async (req, res) => {
     res.status(500).json({ message: 'Помилка оновлення геолокації' });
   }
 };
-
 // Отримати поточний стан трафіку для точки/маршруту
 exports.getTrafficStatus = async (req, res) => {
   try {
