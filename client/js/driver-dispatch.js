@@ -250,7 +250,9 @@ export async function openDriverMatchModal(orderResponse, drivers = [], excluded
         const id = Number(drv.id);
         if (excludedSet.has(id)) return false;
         const onShift =
-          drv.onShift === true || drv.shiftStatus === 'available' || drv.status === 'available';
+            drv.status === 'available' &&
+            drv.shiftStatus !== 'busy' &&
+            (isDemoDriverId(drv.id) || drv.onShift === true);
         return onShift && Number.isFinite(Number(drv.lat)) && Number.isFinite(Number(drv.lng));
       })
       .map((drv) => {

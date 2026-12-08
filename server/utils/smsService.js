@@ -1,3 +1,5 @@
+const { Op } = require('sequelize');
+
 function normalizePhone(phone = '') {
   const digits = String(phone).replace(/\D/g, '');
   if (digits.length === 10 && digits.startsWith('0')) {
@@ -6,22 +8,59 @@ function normalizePhone(phone = '') {
   return digits;
 }
 
+async function applySimulatedDriverReply(toPhone, replyChar) {
+  
+  const Driver = require('../models/Driver');
+  const Order = require('../models/Order');
+  const senderDigits = normalizePhone(toPhone);
+  const allDrivers = await Driver.findAll();
+  const driver = allDrivers.find((d) => {
+    const dDigits = normalizePhone(d.phone);
+    return (
+      dDigits === senderDigits ||
+      dDigits.endsWith(senderDigits.slice(-9)) ||
+      senderDigits.endsWith(dDigits.slice(-9))
+    );
+  });
+
+  if (!driver) return null;
+
+  const order = await Order.findOne({
+    where: {
+      driverId: driver.id,
+      status: { [Op.in]: ['active', 'pending'] },
+    },
+    order: [['updatedAt', 'DESC']],
+  });
+
+  if (!order) return null;
+
+  if (replyChar === '+') {
+    await order.update({ status: 'active' });
+    await driver.update({ status: 'busy' });
+    return { simulatedReply: '+', orderId: order.id, driverId: driver.id, driverStatus: 'busy' };
+  }
+
+  await order.update({ driverId: null, status: 'pending' });
+  await driver.update({ status: 'available' });
+  return { simulatedReply: '-', orderId: order.id, driverId: driver.id, driverStatus: 'available' };
+}
+
+let realSmsUsed = false;
+
 async function sendSms(toPhone, message) {
   const cleanPhone = normalizePhone(toPhone);
   if (!cleanPhone || !message) {
     return { ok: false, provider: 'none', error: 'Відсутній номер телефону або текст SMS' };
   }
 
-  if (process.env.SMS_DRY_RUN === 'true') {
-    console.log(`[SMS TEST -> ${cleanPhone}]: ${message}`);
-    return { ok: true, provider: 'console_test', phone: cleanPhone, message };
-  }
-
+  const useRealOnce = process.env.SMS_REAL_TEST_ONCE === 'true' && !realSmsUsed;
   const apiUrl = process.env.SMS_API_URL || 'https://sms-fly.ua/api/v2/api.php';
   const apiKey = process.env.SMS_API_KEY;
   const senderName = process.env.SMS_SENDER || 'InfoCenter';
 
-  if (apiUrl && apiKey) {
+  if (useRealOnce && apiUrl && apiKey && process.env.SMS_DRY_RUN !== 'true') {
+    realSmsUsed = true;
     try {
       const payload = {
         auth: { key: apiKey },
@@ -53,7 +92,7 @@ async function sendSms(toPhone, message) {
         };
       }
 
-      console.log('[SMS-FLY OK]:', data);
+      console.log('[SMS-FLY REAL TEST OK]:', data);
       return { ok: true, provider: 'sms-fly', data };
     } catch (err) {
       console.error('[SMS-FLY NETWORK ERROR]:', err.message);
@@ -61,8 +100,25 @@ async function sendSms(toPhone, message) {
     }
   }
 
-  console.log(`[SMS -> ${cleanPhone}]: ${message}`);
-  return { ok: true, provider: 'console_fallback' };
+  const replyChar = Math.random() < 0.95 ? '+' : '-';
+  const simResult =
+    process.env.SMS_SIMULATE_REPLY === 'false'
+      ? null
+      : await applySimulatedDriverReply(cleanPhone, replyChar);
+
+  console.log(
+    `[SMS SIMULATED -> ${cleanPhone}]: ${message} | Driver auto-reply: "${replyChar}"`,
+    simResult || ''
+  );
+
+  return {
+    ok: true,
+    provider: 'simulated_95_plus',
+    phone: cleanPhone,
+    message,
+    simulatedReply: replyChar,
+    simResult,
+  };
 }
 
 module.exports = {
