@@ -295,6 +295,19 @@ function showFullScreenDriverAlert({ type, orderId, driverName, pickupAddress, d
   });
 }
 
+const pendingDriverAlertTimers = new Map();
+
+function scheduleDriverAlertWithDelay(key, payload, delayMs = 5000) {
+  if (pendingDriverAlertTimers.has(key)) return;
+
+  const timerId = setTimeout(() => {
+    pendingDriverAlertTimers.delete(key);
+    showFullScreenDriverAlert(payload);
+  }, delayMs);
+
+  pendingDriverAlertTimers.set(key, timerId);
+}
+
 function detectExternalDriverReplies(ordersList = [], driversList = []) {
   for (const order of ordersList) {
     const orderId = Number(order.id);
@@ -320,14 +333,19 @@ function detectExternalDriverReplies(ordersList = [], driversList = []) {
         !lastSeenRejectedOrders.has(orderId)
       ) {
         lastSeenRejectedOrders.add(orderId);
+        lastSeenAcceptedOrders.delete(orderId);
         stopDriverTracking(orderId);
-        showFullScreenDriverAlert({
-          type: 'reject',
-          orderId,
-          driverName,
-          pickupAddress: order.pickupAddress,
-          dropoffAddress: order.dropoffAddress,
-        });
+        scheduleDriverAlertWithDelay(
+          `reject-${orderId}`,
+          {
+            type: 'reject',
+            orderId,
+            driverName,
+            pickupAddress: order.pickupAddress,
+            dropoffAddress: order.dropoffAddress,
+          },
+          5000
+        );
       }
 
       // Випадок "+": замовлення стало 'active' і має driverId
@@ -338,13 +356,18 @@ function detectExternalDriverReplies(ordersList = [], driversList = []) {
         !lastSeenAcceptedOrders.has(orderId)
       ) {
         lastSeenAcceptedOrders.add(orderId);
-        showFullScreenDriverAlert({
-          type: 'accept',
-          orderId,
-          driverName,
-          pickupAddress: order.pickupAddress,
-          dropoffAddress: order.dropoffAddress,
-        });
+        lastSeenRejectedOrders.delete(orderId);
+        scheduleDriverAlertWithDelay(
+          `accept-${orderId}`,
+          {
+            type: 'accept',
+            orderId,
+            driverName,
+            pickupAddress: order.pickupAddress,
+            dropoffAddress: order.dropoffAddress,
+          },
+          5000
+        );
       }
     }
 
@@ -1088,7 +1111,6 @@ async function refreshAllData() {
       return { ...o, tripStage: stage, tripStageLabel: stageLabel };
     });
     allOrders = archiveStalePendingOrders(allOrders, 1);
-    detectExternalDriverReplies(allOrders, allDrivers);
 
     if (getFocusedTrackingOrder() !== null) {
       const focusedStillActive = allOrders.some(
