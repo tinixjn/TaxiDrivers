@@ -160,7 +160,6 @@ function syncDriverShiftByRule(driver) {
     };
   }
 
-  // Для реальних водіїв (ID >= 3) статус «на зміні» визначається активним сигналом з OwnTracks
   const gpsActive = hasFreshRealGpsSignal(driver);
   if (!gpsActive) {
     return {
@@ -336,6 +335,44 @@ function mergeDriversWithLocalCache(serverDrivers = []) {
   );
   saveStoredDrivers(result);
   return result;
+}
+
+async function fetchFreshSyncedDrivers() {
+  const drivers = await apiRequest('/drivers');
+  let synced = mergeDriversWithLocalCache(drivers).filter(
+    (d) => isDemoAllowedForCurrentUser() || !isDemoDriverId(d.id)
+  );
+  const busyDriverIdsWithActiveOrder = new Set(
+    allOrders
+      .filter((o) => o.status === 'active' && o.driverId)
+      .map((o) => Number(o.driverId))
+  );
+
+  synced = synced.map((d) => {
+    const base = enrichDriverRecord(d);
+    if (!isDriverOnShift(base)) {
+      return base;
+    }
+    const isMarkedBusy =
+      base.status === 'busy' || base.status === 'on_order' || base.shiftStatus === 'busy';
+    if (isMarkedBusy && !busyDriverIdsWithActiveOrder.has(Number(base.id))) {
+      const targetStatus =
+        isDemoDriverId(base.id) || hasFreshRealGpsSignal(base) ? 'available' : 'offline';
+
+      apiRequest(`/drivers/${base.id}`, 'PATCH', { status: targetStatus }).catch(() => {});
+
+      return enrichDriverRecord({
+        ...base,
+        status: targetStatus,
+        shiftStatus: targetStatus === 'available' ? 'available' : 'off_today',
+        onShift: targetStatus === 'available',
+      });
+    }
+    return base;
+  });
+
+  saveStoredDrivers(synced);
+  return synced;
 }
 
 document.querySelectorAll('.close-modal').forEach((btn) => {
@@ -694,8 +731,7 @@ async function returnToOverviewMap() {
     setTimeout(() => map.invalidateSize(), 100);
   }
   try {
-    const drivers = await apiRequest('/drivers');
-    allDrivers = mergeDriversWithLocalCache(drivers);
+    allDrivers = await fetchFreshSyncedDrivers();
     syncLatestDriversCoords(allDrivers);
     applyDriversView();
     updateMapMarkers(allDrivers);
@@ -907,34 +943,7 @@ async function refreshAllData() {
     renderBottomActiveOrders(allOrders, getFocusedTrackingOrder());
     applyOrdersView();
 
-    const drivers = await apiRequest('/drivers');
-    allDrivers = mergeDriversWithLocalCache(drivers);
-    allDrivers = allDrivers.filter((d) => isDemoAllowedForCurrentUser() || !isDemoDriverId(d.id));
-    const busyDriverIdsWithActiveOrder = new Set(
-      allOrders
-        .filter((o) => o.status === 'active' && o.driverId)
-        .map((o) => Number(o.driverId))
-    );
-
-    allDrivers = allDrivers.map((d) => {
-      const base = enrichDriverRecord(d);
-      if (!isDriverOnShift(base)) {
-        return base;
-      }
-      const isMarkedBusy =
-        base.status === 'busy' || base.status === 'on_order' || base.shiftStatus === 'busy';
-      if (isMarkedBusy && !busyDriverIdsWithActiveOrder.has(Number(base.id))) {
-        return enrichDriverRecord({
-          ...base,
-          status: 'available',
-          shiftStatus: 'available',
-          onShift: true,
-        });
-      }
-      return base;
-    });
-
-    saveStoredDrivers(allDrivers);
+    allDrivers = await fetchFreshSyncedDrivers();
     syncLatestDriversCoords(allDrivers);
     applyDriversView();
     updateMapMarkers();
@@ -1079,8 +1088,7 @@ document.getElementById('active-orders-bar')?.addEventListener('click', async (e
     setTimeout(() => map.invalidateSize(), 100);
   }
 
-  const drivers = await apiRequest('/drivers');
-  allDrivers = mergeDriversWithLocalCache(drivers);
+  allDrivers = await fetchFreshSyncedDrivers();
   syncLatestDriversCoords(allDrivers);
   const assignedDriver =
     allDrivers.find((d) => Number(d.id) === Number(order.driverId)) || order.Driver || null;
@@ -1122,8 +1130,17 @@ document.body.addEventListener('click', async (e) => {
   const targetBtn = e.target.closest('.complete-order-btn');
   if (targetBtn) {
     const orderId = Number(targetBtn.dataset.id);
+    const targetOrder = allOrders.find((o) => Number(o.id) === orderId);
+    const driverId = Number(targetOrder?.driverId || 0);
     try {
       await apiRequest(`/orders/${orderId}/complete`, 'PATCH');
+      if (driverId) {
+        const drv = allDrivers.find((d) => Number(d.id) === driverId);
+        const nextStatus = !drv || isDemoDriverId(driverId) || hasFreshRealGpsSignal(drv)
+          ? 'available'
+          : 'offline';
+        await apiRequest(`/drivers/${driverId}`, 'PATCH', { status: nextStatus }).catch(() => {});
+      }
       clearCancelledOrderId(orderId);
       stopDriverTracking(orderId);
       if (Number(getFocusedTrackingOrder()) === orderId) {
@@ -1344,6 +1361,7 @@ document.body.addEventListener('click', async (e) => {
   const order = allOrders.find((item) => Number(item.id) === orderId);
   if (!order) return;
 
+  allDrivers = await fetchFreshSyncedDrivers();
   document.getElementById('order-details-modal')?.classList.add('hidden');
   closeAllModals();
   await openDriverMatchModal({ order }, allDrivers);
@@ -1764,8 +1782,8 @@ document.getElementById('new-order-form').addEventListener('submit', async (e) =
     document.querySelectorAll('.order-tag-btn.active').forEach((b) => b.classList.remove('active'));
     resetOrderRouteState();
     updateOrderPricePreview(allOrders);
-    await openDriverMatchModal(data, allDrivers);
     await refreshAllData();
+    await openDriverMatchModal(data, allDrivers);
   } catch (err) {
     closeAllModals();
     resetOrderRouteState();
