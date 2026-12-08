@@ -1781,6 +1781,41 @@ document.getElementById('new-order-form').addEventListener('submit', async (e) =
   }
 });
 
+document.body.addEventListener('click', async (e) => {
+  const sendBtn = e.target.closest('.send-link-driver-btn');
+  if (!sendBtn) return;
+
+  const driverId = Number(sendBtn.dataset.id);
+  const driver = allDrivers.find((d) => Number(d.id) === driverId);
+  if (!driver) return;
+
+  const endpointPath = `/api/drivers/${driverId}/location`;
+  const baseServerUrl = API_URL.replace(/\/api\/?$/, '');
+  const fullOwnTracksUrl = `${baseServerUrl}${endpointPath}`;
+
+  try {
+    const res = await apiRequest('/sms/send-order', 'POST', {
+      driverId,
+      customText: `Посилання для геолокації OwnTracks: ${fullOwnTracksUrl}`,
+    });
+
+    const isOk = Boolean(res?.ok || res?.delivery?.ok);
+    if (isOk) {
+      showAlert(
+        'ПЕРЕВІРКА ПРОЙШЛА',
+        `Запит на відправку оброблено (режим: ${res?.delivery?.provider || 'ok'}) для ${driver.fullName}.`
+      );
+    } else {
+      showAlert(
+        'ПОМИЛКА ВІДПРАВКИ',
+        res?.error || res?.delivery?.error || res?.message || 'Провайдер SMS повернув помилку.'
+      );
+    }
+  } catch (err) {
+    showAlert('ПОМИЛКА ВІДПРАВКИ', err.message);
+  }
+});
+
 document.getElementById('add-driver-form').addEventListener('submit', async (e) => {
   e.preventDefault();
 

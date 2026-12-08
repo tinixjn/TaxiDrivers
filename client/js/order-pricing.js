@@ -107,7 +107,8 @@ export function updateOrderPricePreview(orders = []) {
   const distanceKm = Math.max(computedDist || 1.0, 1.0);
   if (distInput) distInput.value = distanceKm;
 
-  const coef = TARIFF_COEFFICIENTS[tariff] || TARIFF_COEFFICIENTS.standard;
+  const coefficients = getTariffCoefficients();
+  const coef = coefficients[tariff] || coefficients.standard;
   const total = Math.round(
     coef.base + distanceKm * coef.perKm + activeOrdersCount * coef.perOrder
   );

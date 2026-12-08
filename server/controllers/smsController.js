@@ -92,41 +92,16 @@ exports.handleIncomingSms = async (req, res) => {
       });
     }
 
-    // Сценарій 2: водій надіслав "-"
+    // Сценарій 2: водій надіслав "-" (відмова приймати замовлення та їхати на точку)
     if (replyChar === '-') {
-      if (order.status === 'pending') {
-        await order.update({ driverId: null, status: 'pending' });
-        await driver.update({ status: 'available' });
-
-        return res.json({
-          message: 'Отримано відмову "-" від кандидата-водія',
-          orderId: order.id,
-          rejectedDriverId: driver.id,
-          action: 'candidate_rejected',
-        });
-      }
-
-      const elapsedSinceUpdateMs = order.updatedAt
-        ? Date.now() - new Date(order.updatedAt).getTime()
-        : 0;
-
-      if (elapsedSinceUpdateMs > MAX_WAIT_BEFORE_NO_SHOW_MS) {
-        return res.status(409).json({
-          message:
-            'Відмова через відсутність пасажира недоступна після 3 хвилин очікування на точці',
-          orderId: order.id,
-          action: 'no_show_rejected_over_3min',
-        });
-      }
-
-      await order.update({ status: 'cancelled' });
+      await order.update({ driverId: null, status: 'pending' });
       await driver.update({ status: 'available' });
 
       return res.json({
-        message: 'Поїздку скасовано за відповіддю "-" водія (в межах 3 хв)',
+        message: 'Отримано відмову "-" водія від прийняття замовлення та подачі на точку',
         orderId: order.id,
-        driverId: driver.id,
-        action: 'trip_cancelled_no_show',
+        rejectedDriverId: driver.id,
+        action: 'candidate_rejected',
       });
     }
   } catch (err) {
