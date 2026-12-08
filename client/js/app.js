@@ -1527,13 +1527,22 @@ document.body.addEventListener('click', (e) => {
   const order = allOrders.find((item) => Number(item.id) === orderId);
   if (!order) return;
 
-  const driverText = order.Driver
-    ? `${order.Driver.fullName} (${order.Driver.carModel}, ${order.Driver.carNumber})`
+  const assignedDriver =
+    order.Driver ||
+    allDrivers.find((d) => Number(d.id) === Number(order.driverId)) ||
+    null;
+
+  const driverPhone = assignedDriver?.phone ? `, тел.: ${assignedDriver.phone}` : '';
+  const driverText = assignedDriver
+    ? `${assignedDriver.fullName} (${assignedDriver.carModel}, ${assignedDriver.carNumber}${driverPhone})`
     : 'Не призначено';
+
+  const clientPhoneText = order.clientPhone || 'Не вказано';
 
   document.getElementById('details-order-title').textContent = `ЗАМОВЛЕННЯ #${order.id}`;
   document.getElementById('order-details-body').innerHTML = `
     <div><strong>Маршрут:</strong> ${order.pickupAddress} → ${order.dropoffAddress}</div>
+    <div><strong>Телефон пасажира:</strong> ${clientPhoneText}</div>
     <div><strong>Тариф:</strong> ${order.tariff.toUpperCase()} | <strong>Відстань:</strong> ${order.distanceKm} км</div>
     <div><strong>Вартість:</strong> ${order.price} грн</div>
     <div><strong>Водій:</strong> ${driverText}</div>
